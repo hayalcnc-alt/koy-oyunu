@@ -1221,7 +1221,14 @@ var cocuklar := []
 var _cocuk_b := {}
 func cocuk_kisiler() -> Array:
 	var l: Array = kayit_v.get("nufus", []) if kayit_v.get("nufus") is Array else []
-	return l.filter(func(k): return k is Dictionary and yas(k) >= 3 and yas(k) < YETISKIN_YAS).slice(0, 12)
+	var r := []
+	for k in l:
+		if not k is Dictionary: continue
+		var y := yas(k)
+		if y >= 3 and y < YETISKIN_YAS:
+			r.append(k)
+			if r.size() >= 12: break
+	return r
 func cocuk_ayarla():
 	# 1 sn'de bir: çocuk listesi ve binalar
 	var gece: bool = _etk.get("tur", "") in ["uyku", "ates"]
@@ -1230,7 +1237,7 @@ func cocuk_ayarla():
 	while cocuklar.size() > istenen: cocuklar.pop_back().gr.queue_free()
 	for i in istenen:
 		var kisi: Dictionary = ck[i]; var olcek: float = 0.5 + min(1.0, yas(kisi) / 17.0) * 0.38
-		if i >= cocuklar.size() or cocuklar[i].kisi != kisi:
+		if i >= cocuklar.size() or not is_same(cocuklar[i].kisi, kisi):
 			var ad: String = ("k" if kisi.get("cins") == "k" else "e") + str((i + 3) % 4)
 			if donem_kip != "" and randf() < 0.5: ad += donem_kip
 			var c := insan_yap(ad); add_child(c.gr)
@@ -1445,13 +1452,17 @@ func ev_hayat_adim(dt: float):
 			if b["tip"] == "teras":
 				for k in 6: var g := guvercin_yap(); g["faz"] = k * 1.1; g["ucuyor"] = k < 3; o.guv.append(g)
 			ev_hayat[id] = o
+	var sevenler := {}; var besleyenler := {}
+	for q in koyluler:
+		var hy = q.get("hayat")
+		if hy is Dictionary:
+			if hy.get("tur") == "kopek" and hy.get("vardi", false): sevenler[int(hy.get("id", -1))] = q
+			elif hy.get("tur") == "guv" and hy.get("terasta", false): besleyenler[int(hy.get("id", -1))] = q
 	for id in ev_hayat:
 		var o: Dictionary = ev_hayat[id]; var b: Dictionary = o.b; var kp := kapi_poz(b); var m := bina_merkez(b); var aa: float = int(b.get("rot", 0)) * PI / 2
 		if not o.kopek.is_empty():
 			var kk: Dictionary = o.kopek; var gr: Node3D = kk.gr; gr.visible = not gece
-			var sev = null
-			for q in koyluler:
-				if q.get("hayat") is Dictionary and q.hayat.get("tur") == "kopek" and int(q.hayat.get("id", -1)) == id and q.hayat.get("vardi", false): sev = q; break
+			var sev = sevenler.get(id)
 			if sev != null:
 				gr.rotation.y = atan2(sev.gr.position.x - gr.position.x, sev.gr.position.z - gr.position.z)
 				for x in kk.ayak: x.rotation.x = 0
@@ -1467,9 +1478,7 @@ func ev_hayat_adim(dt: float):
 					if kk.bekle <= 0: kk.bekle = randf_range(2, 6); kk.hedef = kp + Vector3(randf_range(-0.55, 0.55), 0, randf_range(-0.55, 0.55))
 				kk.kuyruk.rotation.y = sin(t * 8) * 0.4
 		if not o.guv.is_empty():
-			var bes = null
-			for q in koyluler:
-				if q.get("hayat") is Dictionary and q.hayat.get("tur") == "guv" and int(q.hayat.get("id", -1)) == id and q.hayat.get("terasta", false): bes = q; break
+			var bes = besleyenler.get(id)
 			for k in o.guv.size():
 				var g: Dictionary = o.guv[k]; var gn: Node3D = g.gr; gn.visible = not gece
 				if g.ucuyor and bes == null:
@@ -2300,7 +2309,8 @@ func kat_binasi(kat: String, t: String) -> bool:
 	for k in VERI.get("kategori", []):
 		if k[0] == kat: return t in k[2]
 	return false
-func sayi(t: String) -> int: return kayit_v["b"].filter(func(b): return b["tip"] == t).size()
+func sayi(t: String) -> int:
+	_say_tazele(); return int(_say_hep.get(t, 0))
 func max_tarla() -> int: return min(30, 3 + klv() * 2)
 func kart_engel(t: String) -> String:
 	# web kartEngel: seviye, kasaba/ilçe, nüfus şartı, tek bina, tarla sınırı, bahçe sayısı, boş köylü
@@ -2510,7 +2520,7 @@ func yol_eylem(b: Dictionary, klv: int):
 		eylem_dugme("Asfalta çevir ← %s" % maliyet_yazi(c), func():
 			if not yeter(c): return
 			for r in c: kayit_v["res"][r] = float(kayit_v["res"][r]) - float(c[r])
-			bb["tip"] = "asfalt"; yol_yenile(); ust_guncelle(); kayit_yaz_koy(); bina_goster(bb), yeter(c))
+			bb["tip"] = "asfalt"; _say_k = []; yol_yenile(); ust_guncelle(); kayit_yaz_koy(); bina_goster(bb), yeter(c))
 	if b["tip"] != "kopru":
 		eylem_dugme("Yolu kaldır", func():
 			kayit_v["b"].erase(bb); karo_bina.erase(k); yol_serit.erase(k); yol_yenile(); kayit_yaz_koy(); bilgi_panel.visible = false)
@@ -2735,7 +2745,7 @@ func insa_adim(dt: float):
 		var ins: Dictionary = b["insa"]; ins["t"] = float(ins["t"]) + dt * hz
 		if float(ins["t"]) >= float(ins["top"]):
 			var yeni: bool = int(ins["hedef"]) == 1
-			b["lv"] = int(ins["hedef"]); b["insa"] = null; bina_hazirla(b); ses("tamam")
+			b["lv"] = int(ins["hedef"]); b["insa"] = null; _say_k = []; _hesap_k = []; bina_hazirla(b); ses("tamam")
 			if b["tip"] == "teras": yol_yenile()  # teraslı ev prosedürel çizilir
 			bina_gorunum(b)
 			var tip: String = b["tip"]; var boy: int = BOY.get(tip, 1)
@@ -3060,16 +3070,36 @@ func emekli_say(yer: int) -> int:
 	var l := (kayit_v.get("nufus", []) as Array).filter(func(k): return yas(k) >= YETISKIN_YAS and not k.get("asker", false))
 	l.sort_custom(func(a, b): return int(a.get("id", 0)) < int(b.get("id", 0)))
 	return l.slice(0, min(40, yer)).filter(func(k): return yas(k) >= YASLI_YAS).size()
+var _kuyu_imza := -1
+var _kuyu_yakin := {}
+var _hesap_k := []
 func hesapla(cevrimdisi := false) -> Dictionary:
+	# aynı karede ikinci kez çağrılırsa (pasif + oto_topla) yeniden hesaplama
+	var hk := [Engine.get_process_frames(), kayit_v["b"].size(), cevrimdisi]
+	if not cevrimdisi and hk == _hesap_k and not sonuc.is_empty(): return sonuc
+	_hesap_k = hk
 	durum.clear()
 	var tam: Array = kayit_v["b"].filter(func(b): return b.get("insa") == null)
 	var kuyular := tam.filter(func(b): return b["tip"] == "kuyu")
+	# kuyuya en çok 2 kare uzaklıktaki karolar (bina_mesafe <= 2 ile aynı); kuyular değişmedikçe önbellekten
+	var kimza := kuyular.size(); for q in kuyular: kimza = kimza * 31 + int(q["x"]) * 7 + int(q["z"])
+	if kimza != _kuyu_imza:
+		_kuyu_imza = kimza; _kuyu_yakin = {}
+		for q in kuyular:
+			for dx in range(-2, 3):
+				for dz in range(-2, 3):
+					var xx := int(q["x"]) + dx; var zz := int(q["z"]) + dz
+					if xx >= 0 and zz >= 0 and xx < WN and zz < WN: _kuyu_yakin[zz * WN + xx] = true
+	var kuyu_yakin: Dictionary = _kuyu_yakin
 	var yer := 0
 	for b in tam:
 		if ev_mi(b["tip"]):
 			var kb := 0
 			if b["tip"] != "cadir":
-				for q in kuyular: if bina_mesafe(q, b) <= 2: kb = 2; break
+				var sb := bina_boy(b["tip"])
+				for dx in sb:
+					for dz in sb:
+						if kuyu_yakin.has((int(b["z"]) + dz) * WN + int(b["x"]) + dx): kb = 2
 			var lv := int(b.get("lv", 1))
 			var y := 2 if b["tip"] == "cadir" else (4 + 2 * lv if b["tip"] == "apartman" else (20 * lv if b["tip"] == "site" else (60 * lv if b["tip"] == "rezidans" else 3 * lv + kb)))
 			durum[int(b["id"])] = {"yer": y, "kuyu": kb}; yer += y
@@ -3145,7 +3175,8 @@ func hizmet_oran(t: String) -> float:
 	var n := nufus_say()
 	if not kasaba_mi() or n < 1500: return 1.0
 	return min(1.0, sayi_tam(t) * float(YETER_KAP[t]) / n)
-func sayi_tam(t: String) -> int: return kayit_v["b"].filter(func(b): return b["tip"] == t and b.get("insa") == null).size()
+func sayi_tam(t: String) -> int:
+	_say_tazele(); return int(_say_tam.get(t, 0))
 func bayram() -> String:
 	var g := gun_no() % 14
 	return "Ramazan Bayramı" if g == 7 else ("Kurban Bayramı" if g == 0 else "")
@@ -3515,10 +3546,20 @@ func isci_degis(b: Dictionary, yon: int):
 # --- siparişler: web siparisUret/siparisAdim/siparisTeslim ile aynı kurallar
 const SIP_OMUR := 45 * 60000.0
 var sip_rozet: Label
+# bina sayıları her karede bir kez sayılır (büyük köyde her bina_var çağrısı binlerce binayı tarıyordu)
+var _say_k := []
+var _say_tam := {}
+var _say_hep := {}
+func _say_tazele():
+	var bl: Array = kayit_v.get("b", [])
+	var key := [Engine.get_process_frames(), bl.size()]
+	if key == _say_k: return
+	_say_k = key; _say_tam = {}; _say_hep = {}
+	for b in bl:
+		var t: String = b["tip"]; _say_hep[t] = int(_say_hep.get(t, 0)) + 1
+		if b.get("insa") == null: _say_tam[t] = int(_say_tam.get(t, 0)) + 1
 func bina_var(t: String) -> bool:
-	for b in kayit_v.get("b", []):
-		if b["tip"] == t and b.get("insa") == null: return true
-	return false
+	_say_tazele(); return _say_tam.has(t)
 func klv() -> int: return int(kayit_v.get("lv", 1) if kayit_v.get("lv") != null else 1)
 func acik_urunler() -> Array:
 	var l := []
@@ -5483,11 +5524,36 @@ func gun_isigi():
 			m.emission_enabled = gece > 0.05; m.emission = Color.html("#ffc86a"); m.emission_energy_multiplier = gece * (2.5 if hx == "ffd98a" else 1.2)
 
 var _isik_say := 0.0
+var _perf := "--perf" in OS.get_cmdline_user_args()
+var _perf_t := {}
+var _perf_n := 0
 var lamba_yer := []
 var lamba_hale: MultiMeshInstance3D
 func _process(dt):
 	_isik_say -= dt
 	if _isik_say <= 0:
+		var tk0 := Time.get_ticks_usec()
+		_tik_ic()
+		if _perf: _perf_t["tik1sn"] = float(_perf_t.get("tik1sn", 0)) + (Time.get_ticks_usec() - tk0) * 1.0
+	_process_devam(dt)
+func _tik_olc():
+	var l := [["isik", gun_isigi], ["saat", saat_guncelle], ["koylu_ayarla", koylu_ayarla], ["yokken", yokken_gecen], ["isci_rapor", isci_rapor], ["dayi", dayi_adim], ["kazanc", koylu_kazanc.bind(1.0)],
+		["cocuk_ayarla", cocuk_ayarla], ["kahve", kahve_hamam_sirasi], ["meydan", meydan_sirasi], ["traktor_park", traktor_park_adim], ["olay", olay_adim], ["gazete", gazete_adim], ["kayip", kayip_hayvan_adim],
+		["tarlaci_yenile", tarlaci_yenile], ["insaatci", insaatci_ata], ["oduncu_ata", oduncu_ata], ["kutuk", kutuk_adim], ["mevsim", mevsim_adim], ["rehber", rehber_guncelle], ["insa", insa_adim.bind(1.0)],
+		["cubuk", cubuk_guncelle], ["siparis", siparis_adim], ["pasif", pasif_adim.bind(1.0)], ["ust", ust_guncelle], ["halk", halk_adim], ["olum", olum_kontrol], ["asker", asker_dugun_adim], ["secim", secim_adim], ["etkinlik", etkinlik_adim], ["oto_topla", oto_topla], ["X_hesapla", hesapla], ["X_otouretim", oto_uretim], ["X_memnun", memnuniyet], ["X_rehberaday", rehber_adaylar], ["X_bina_var", bina_var.bind("belediye")], ["X_enerji", enerji_geliri]]
+	for x in l:
+		var t0 := Time.get_ticks_usec(); (x[1] as Callable).call(); _perf_t["T_" + x[0]] = float(_perf_t.get("T_" + x[0], 0)) + (Time.get_ticks_usec() - t0)
+	var t1 := Time.get_ticks_usec()
+	for b in kayit_v["b"]:
+		if b["tip"] == "tarla" and b.get("ekin") is Dictionary: ekin_yenile(b)
+	_perf_t["T_ekin"] = float(_perf_t.get("T_ekin", 0)) + (Time.get_ticks_usec() - t1)
+	var t2 := Time.get_ticks_usec()
+	_atcilik_var = bina_var("atcilik"); _benzinlik_var = bina_var("benzinlik")
+	_perf_t["T_binavar"] = float(_perf_t.get("T_binavar", 0)) + (Time.get_ticks_usec() - t2)
+	_isik_say = 1.0; _halk_say += 1
+func _tik_ic():
+	if "--perftik" in OS.get_cmdline_user_args(): _tik_olc(); return
+	if true:
 		gun_isigi(); _isik_say = 1.0; saat_guncelle()
 		if not kayit_v.is_empty():
 			koylu_ayarla(); yokken_gecen(); isci_rapor(); dayi_adim(); koylu_kazanc(1.0); _atcilik_var = bina_var("atcilik"); _atcilik_b = null
@@ -5522,6 +5588,7 @@ func _process(dt):
 		if not kayit_v.is_empty():
 			for b in kayit_v["b"]:
 				if b["tip"] == "tarla" and b.get("ekin") is Dictionary: ekin_yenile(b)
+func _process_devam(dt: float):
 	for i in inekler:
 		i.bekle -= dt
 		var d: Node3D = i.d
@@ -5547,7 +5614,19 @@ func _process(dt):
 			d.rotation.y = lerp_angle(d.rotation.y, atan2(fark.x, fark.z), dt * 4)
 		else:
 			h.h = Vector3(randf_range(-0.55, 0.55), 0.04, randf_range(-0.1, 0.9)); h.bekle = 1.5 + randf() * 4
-	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt)
+	if _perf:
+		var t0 := Time.get_ticks_usec()
+		koylu_adim(dt); var t1 := Time.get_ticks_usec(); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); var t2 := Time.get_ticks_usec()
+		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); var t4 := Time.get_ticks_usec()
+		for x in [["koylu", t1 - t0], ["tarla", t2 - t1], ["diger", t3 - t2], ["cocukev", t4 - t3]]: _perf_t[x[0]] = float(_perf_t.get(x[0], 0)) + x[1]
+		_perf_n += 1
+		if _perf_n % 300 == 0:
+			var s := "PERF kare %d proc %.2fms fps %d cagri %d | " % [_perf_n, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_FPS), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+			var ks: Array = _perf_t.keys(); ks.sort_custom(func(x, y): return _perf_t[x] > _perf_t[y])
+			for kk in ks.slice(0, 14): s += "%s %.0f " % [kk, _perf_t[kk] / 10.0 if str(kk).begins_with("T_") else _perf_t[kk] / 300.0]
+			print(s); _perf_t = {}
+	else:
+		koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt)
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
