@@ -1319,7 +1319,7 @@ func meydan_sirasi():
 	var g := gun_no(); var n := 0
 	for i in koyluler.size():
 		var k: Dictionary = koyluler[i]
-		if k.get("insaB") != null or (k.get("isB") != null and h < 18.0): continue
+		if k.get("insaB") != null or (k.get("isB") != null and h < 18.0) or _kahve_sira.has(i) or _hamam_sira.has(i): continue
 		if (i * 7 + g) % 5 > 2: continue
 		if n < MEYDAN_YER_N: _meydan_sira[i] = n; n += 1
 func meydan_koylu(k: Dictionary, dt: float) -> bool:
@@ -1338,6 +1338,57 @@ func meydan_koylu(k: Dictionary, dt: float) -> bool:
 	var f := simdi_ms() / 1000.0 * 0.8 + j * 1.7
 	if y.otur: k.gr.position.y = -0.005; k.bL.rotation.x = -1.45; k.bR.rotation.x = -1.45; k.kR.rotation.x = -0.5 + max(0.0, sin(f)) * 0.5; k.kL.rotation.x = -0.5
 	else: k.kR.rotation.x = -0.3 - max(0.0, sin(f * 2)) * 0.6; k.kL.rotation.x = -0.2
+	return true
+# --- web kahveSirasi/kahveAdim: kahvehanede erkekler (öğleden sonra yaşlılar, akşamüstü işi olmayanlar) masalara oturur; kimi çay yudumlar, kimi tavla/okey oynar
+const KAHVE_MASA := [[-0.55, 0.2], [0.0, 0.2], [0.55, 0.2], [-0.3, 0.6], [0.3, 0.6]]
+var _kahve_sira := {}
+var _hamam_sira := {}
+var _kahve_b = null
+var _hamam_b = null
+func hamam_gunu() -> bool: return gun_no() % 7 == 4 or "--hamamtest" in OS.get_cmdline_user_args()
+func kahve_hamam_sirasi():
+	_kahve_sira = {}; _hamam_sira = {}; _kahve_b = null; _hamam_b = null
+	for q in kayit_v["b"]:
+		if q.get("insa") != null: continue
+		if q["tip"] == "kahvehane" and _kahve_b == null: _kahve_b = q
+		elif q["tip"] == "hamam" and _hamam_b == null: _hamam_b = q
+	if not _etk.is_empty(): return
+	var h := oyun_saati()
+	if _hamam_b != null and hamam_gunu() and h >= 16.0 and h < 18.0:
+		for i in koyluler.size():
+			var k: Dictionary = koyluler[i]
+			if k.get("isB") == null and k.get("insaB") == null: _hamam_sira[i] = true
+	if _kahve_b != null and h >= 10.0 and h < 19.8:
+		var j := 0
+		for i in koyluler.size():
+			var k: Dictionary = koyluler[i]
+			if i % 2 == 1 or k.get("insaB") != null or _hamam_sira.has(i) or j >= 10: continue
+			if h >= 14.0 and (k.get("yasli", false) or (h >= 17.0 and k.get("isB") == null)): _kahve_sira[i] = j; j += 1
+func kahve_hamam_koylu(k: Dictionary, dt: float) -> bool:
+	var ki := koyluler.find(k)
+	if _hamam_sira.has(ki):
+		if k.get("od") != null: oduncu_birak(k)
+		k["hamamda"] = true
+		if k.gr.visible and koylu_yuru(k, kapi_poz(_hamam_b), dt): k.gr.visible = false; binek_in(k)
+		return true
+	if k.get("hamamda", false): k.erase("hamamda"); k.gr.visible = true; k.bekle = 0.0
+	if not _kahve_sira.has(ki):
+		if k.get("kahvede", false):
+			k.erase("kahvede"); k.gr.position.y = 0; k.bL.rotation.x = 0; k.bR.rotation.x = 0; k.kL.rotation.x = 0; k.kR.rotation.x = 0; k.bekle = 0.0
+		return false
+	if k.get("od") != null: oduncu_birak(k)
+	var j: int = _kahve_sira[ki]; var ms: Array = KAHVE_MASA[j >> 1]; var s := 1.0 if j % 2 else -1.0
+	var aa: float = int(_kahve_b.get("rot", 0)) * PI / 2; var ca := cos(aa); var sa := sin(aa); var m := bina_merkez(_kahve_b)
+	var lx: float = ms[0] + s * 0.14; var mz: float = ms[1]
+	var yer := Vector3(m.x + ca * lx + sa * mz, 0, m.z - sa * lx + ca * mz); var masa := Vector3(m.x + ca * ms[0] + sa * mz, 0, m.z - sa * ms[0] + ca * mz)
+	var hz: float = k.hiz; k.hiz = min(hz, 0.3)
+	var vardi := koylu_yuru(k, yer, dt); k.hiz = hz
+	if not vardi: k.gr.position.y = 0; return true
+	k["kahvede"] = true; k.gr.rotation.y = atan2(masa.x - k.gr.position.x, masa.z - k.gr.position.z)
+	k.gr.position.y = -0.005; k.bL.rotation.x = -1.45; k.bR.rotation.x = -1.45
+	var f := simdi_ms() / 1000.0 * 0.7 + j * 1.3
+	if j % 4 == 0: k.kR.rotation.x = -1.9 if sin(f) > 0.85 else -0.9; k.kL.rotation.x = -0.7  # çay yudumluyor
+	else: k.kR.rotation.x = -0.9 + max(0.0, sin(f * 3)) * 0.35; k.kL.rotation.x = -0.8  # tavla/okey
 	return true
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
@@ -1541,6 +1592,7 @@ func koylu_adim(dt: float):
 		if k.get("insaB") != null:
 			if k.get("od") != null: oduncu_birak(k)
 			insaat_adim(k, dt); continue
+		if kahve_hamam_koylu(k, dt): continue
 		if meydan_koylu(k, dt): continue
 		var isb = k.get("isB")
 		if isb != null and isb["tip"] == "oduncu": oduncu_adim(k, dt, isb); continue
@@ -5282,7 +5334,8 @@ func _process(dt):
 				if b_["tip"] == "cami" and _cami_b == null: _cami_b = b_
 				elif b_["tip"] == "hayiryeri" and _hayir_b == null: _hayir_b = b_
 				elif b_["tip"] == "lojman" and _lojman_b == null: _lojman_b = b_
-			cocuk_ayarla(); meydan_sirasi()
+			cocuk_ayarla(); kahve_hamam_sirasi(); meydan_sirasi()
+			if "--kahvetest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("KAHVE sira ", _kahve_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("kahvede", false)).size(), " hamam ", _hamam_sira.size(), " icerde ", koyluler.filter(func(k): return k.get("hamamda", false) and not k.gr.visible).size())
 			if "--cocuktest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("COCUK ", cocuklar.size(), " kosan ", cocuklar.filter(func(c): return c.get("kos", false)).size(), " gorunen ", cocuklar.filter(func(c): return c.gr.visible).size(), " meydan ", _meydan_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("meydanda", false)).size(), " yaslar ", (kayit_v.get("nufus", []) as Array).map(func(q): return yas(q)).slice(-12))
 			_iskeleler = kayit_v["b"].filter(func(q): return q["tip"] == "iskele" and q.get("insa") == null)
 			_benzinlik_var = bina_var("benzinlik") or _bt_on; traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
