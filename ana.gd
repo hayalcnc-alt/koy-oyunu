@@ -1140,6 +1140,45 @@ func at_ciftligi_adim(dt: float):
 		else:
 			at_adim(at, dt, false); at.bekle -= dt
 			if at.bekle <= 0: at.bekle = randf_range(2, 7); at.hedef = m + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7))
+# --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
+var sandallar := {}
+func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = pm; mi.material_override = _at_m(renk); mi.position = p; ata.add_child(mi); return mi
+func sandal_yap() -> Dictionary:
+	var g := Node3D.new(); add_child(g)
+	var b1 := BoxMesh.new(); b1.size = Vector3(0.26, 0.1, 0.7); _sd_parca(g, b1, "#6b4a2c", Vector3(0, 0.02, 0))
+	var b2 := BoxMesh.new(); b2.size = Vector3(0.2, 0.02, 0.6); _sd_parca(g, b2, "#8b6b45", Vector3(0, 0.075, 0))
+	var b3 := BoxMesh.new(); b3.size = Vector3(0.22, 0.02, 0.06); _sd_parca(g, b3, "#8b6b45", Vector3(0, 0.09, 0.05))
+	var gv := CylinderMesh.new(); gv.top_radius = 0.045; gv.bottom_radius = 0.055; gv.height = 0.17; gv.radial_segments = 8; _sd_parca(g, gv, "#3d5a7a", Vector3(0, 0.17, 0.05))
+	var bs := SphereMesh.new(); bs.radius = 0.042; bs.height = 0.084; bs.radial_segments = 8; bs.rings = 4; _sd_parca(g, bs, "#e0b48c", Vector3(0, 0.29, 0.05))
+	var sp := CylinderMesh.new(); sp.top_radius = 0.05; sp.bottom_radius = 0.05; sp.height = 0.02; sp.radial_segments = 8; _sd_parca(g, sp, "#7a5530", Vector3(0, 0.33, 0.05))
+	var kur := []
+	for sx in [-1, 1]:
+		var k := Node3D.new(); k.position = Vector3(sx * 0.1, 0.12, 0.05); g.add_child(k)
+		var kk := Node3D.new(); kk.rotation.y = 1.9 * sx; k.add_child(kk)
+		var s1 := BoxMesh.new(); s1.size = Vector3(0.012, 0.012, 0.4); _sd_parca(kk, s1, "#a67c53", Vector3(0, 0, 0.2))
+		var s2 := BoxMesh.new(); s2.size = Vector3(0.05, 0.008, 0.1); _sd_parca(kk, s2, "#a67c53", Vector3(0, 0, 0.38))
+		kur.append(k)
+	return {"g": g, "kL": kur[0], "kR": kur[1], "faz": randf() * 6}
+func sandal_adim(dt: float):
+	var var_ := {}; var t := Time.get_ticks_msec() * 0.001
+	for b in _iskeleler:
+		var_[int(b["id"])] = true
+		if not sandallar.has(int(b["id"])): sandallar[int(b["id"])] = sandal_yap()
+		var o: Dictionary = sandallar[int(b["id"])]
+		var yn: Array = [[0, 1], [1, 0], [0, -1], [-1, 0]][int(b.get("rot", 0)) % 4]; var m := bina_merkez(b)
+		var c := Vector3(m.x + yn[0] * 3.6, 0, m.z + yn[1] * 3.6)
+		o.faz += dt * 0.12
+		var aa: float = o.faz; var dur_ := sin(aa * 3) > 0.6
+		var g: Node3D = o.g
+		g.position = Vector3(c.x + cos(aa) * 1.7, -0.2 + sin(t * 1.7 + aa) * 0.025, c.z + sin(aa) * 1.7)
+		g.rotation = Vector3(0, -aa, sin(t * 1.3) * 0.04)
+		var kur := 0.0 if dur_ else sin(t * 4)
+		o.kL.rotation = Vector3(kur * 0.5, kur * 0.3, 0); o.kR.rotation = Vector3(kur * 0.5, -kur * 0.3, 0)
+		if not dur_: o.faz += dt * 0.05
+	for id in sandallar.keys():
+		if not var_.has(id): sandallar[id].g.queue_free(); sandallar.erase(id)
+var _iskeleler := []
 # --- web bicerAdim: biçerdöveri olan köylü mesai saatinde olgun tarlayı kendisi biçer (üç gidiş-dönüş, 9 sn), ürün ambara
 var bicerler := {}
 var _benzinlik_var := false
@@ -1377,7 +1416,9 @@ func mevsim_adim():
 			km.albedo_color = (km.get_meta("asil") as Color).lerp(Color(0.9, 0.92, 0.95), kis * 0.85)  # çatılar karla örtülür
 	for mt in yaprak_mt:
 		var a: Color = yaprak_mt[mt]
-		mt.albedo_color = a.lerp(Color.html("#ff9a3c") * 0.8, guz * 0.85).lerp(Color(0.85, 0.87, 0.9), kis * 0.8)
+		# web MAT_I.yaprak: kışın renk (0.4,0.42,0.44) ile karartılır, üstüne kar ışıması — soluk gri-beyaz ağaçlar
+		mt.albedo_color = a.lerp(Color.html("#ff9a3c") * 0.8, guz * 0.85).lerp(a * Color(0.4, 0.42, 0.44), kis)
+		mt.emission_enabled = kis > 0.01; mt.emission = Color.html("#dfe6ec"); mt.emission_energy_multiplier = kis * 0.85 * (1.0 - gece * 0.6)
 	get_tree().call_group("kar_alti", "set_visible", kis < 0.5)
 	var saat_no := int(floor(simdi_ms() / 1000.0 / (GUN_SN_W / 24.0)))
 	yagis_tur = "kar" if kis > 0.5 else ("yagmur" if (hv == "firtina" or ((float(m["bahar"]) > 0.5 or guz > 0.5) and rnd(saat_no, 7) < 0.3)) else "")
@@ -2298,9 +2339,9 @@ func bina_gorunum(b: Dictionary):
 	if b["tip"] == "apartman" and lvg > 3: sy = 1.0 + (lvg - 3) / 3.0
 	if ins != null and int(ins["hedef"]) == 1: sy *= 0.08 + 0.92 * clamp(float(ins["t"]) / float(ins["top"]), 0.0, 1.0)
 	s.scale = Vector3(o, o * sy, o)
-	var isk = kok.get_node_or_null("iskele")
+	var isk = kok.get_node_or_null("insa_iskele")
 	if ins != null and isk == null:
-		isk = iskele_yap(BOY.get(b["tip"], 1)); isk.name = "iskele"; kok.add_child(isk)
+		isk = iskele_yap(BOY.get(b["tip"], 1)); isk.name = "insa_iskele"; kok.add_child(isk)
 	elif ins == null and isk != null: isk.queue_free()
 var _isk_malz: Array = []
 func iskele_yap(boy: int) -> Node3D:
@@ -4814,10 +4855,16 @@ func _process(dt):
 			koylu_ayarla(); yokken_gecen(); isci_rapor(); dayi_adim(); koylu_kazanc(1.0); _atcilik_var = bina_var("atcilik"); _atcilik_b = null
 			for b_ in kayit_v["b"]:
 				if b_["tip"] == "atcilik" and b_.get("insa") == null: _atcilik_b = b_; break
+			_iskeleler = kayit_v["b"].filter(func(q): return q["tip"] == "iskele" and q.get("insa") == null)
 			_benzinlik_var = bina_var("benzinlik") or _bt_on; traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
 			if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
 			etkinlik_adim()
 			if _halk_say == 4 and "--hedefac" in OS.get_cmdline_user_args() and _modal == null: hedef_ac()
+			if _halk_say == 3 and "--isktest" in OS.get_cmdline_user_args():
+				for b in kayit_v["b"]:
+					if b["tip"] == "iskele":
+						var d = bina_dugum.get(int(b["id"]))
+						print("ISK ", b, " dugum ", d != null, " ", (d.kok.global_position if d != null else null), " ", (d.kok.is_visible_in_tree() if d != null else null), " ", (d.kok.get_child_count() if d != null else 0))
 			if _halk_say == 3 and "--rehber" in OS.get_cmdline_user_args(): print("REHBER ", rehber_adaylar().map(func(x): return x["k"]))
 			if _halk_say == 4 and "--ayarac" in OS.get_cmdline_user_args() and _modal == null: ayar_ac()
 			if _halk_say == 3 and "--sestest" in OS.get_cmdline_user_args():
@@ -4851,7 +4898,7 @@ func _process(dt):
 			d.rotation.y = lerp_angle(d.rotation.y, atan2(fark.x, fark.z), dt * 4)
 		else:
 			h.h = Vector3(randf_range(-0.55, 0.55), 0.04, randf_range(-0.1, 0.9)); h.bekle = 1.5 + randf() * 4
-	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); yagis_adim(dt)
+	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); yagis_adim(dt)
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
