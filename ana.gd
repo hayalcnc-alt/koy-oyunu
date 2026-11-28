@@ -729,7 +729,7 @@ func koylu_ayarla():
 	while koyluler.size() < istenen and not _yollar.is_empty(): koylu_ekle()
 	while koyluler.size() > istenen:
 		var k: Dictionary = koyluler.pop_back(); oduncu_birak(k); k.gr.queue_free()
-		for nn in [k.get("binekN"), k.get("arabaN"), (k["at"].gr if k.has("at") else null)]:
+		for nn in [k.get("binekN"), k.get("arabaN"), k.get("direk"), (k["at"].gr if k.has("at") else null)]:
 			if is_instance_valid(nn): nn.queue_free()
 	var slotlar := []; var mesai := mesaide()
 	for b in kayit_v.get("b", []):
@@ -799,17 +799,82 @@ func at_adim(at: Dictionary, dt: float, kosu: bool):
 		var ay: Node3D = at.ayak[j]; ay.rotation.x = sin(at.faz + of[j]) * 0.6 if kosu else ay.rotation.x * 0.85
 	at.kuyruk.rotation.y = sin(Time.get_ticks_msec() * 0.003 + at.faz) * 0.3
 func at_in(k: Dictionary):
-	if k.has("at") and k.at.gr.visible:
+	if k.has("at") and k.at.gr.visible and not k.has("atPark"):
 		k.at.gr.visible = false; k.bL.rotation = Vector3.ZERO; k.bR.rotation = Vector3.ZERO; k.gr.position.y = 0; k.ust.rotation.x = 0
 		if is_instance_valid(k.get("arabaN")): k["arabaN"].visible = false
+# web baglamaGeo: iki kazık ve üstte kiriş; atlı köylü inince atını yolun kenarına buraya bağlar
+func direk_yap() -> Node3D:
+	var n := Node3D.new(); add_child(n)
+	for x in [-0.13, 0.13]: _at_kutu(n, Vector3(0.025, 0.2, 0.025), "#6b4a2e", Vector3(x, 0.1, 0))
+	_at_kutu(n, Vector3(0.32, 0.022, 0.022), "#8a6440", Vector3(0, 0.18, 0)); _at_kutu(n, Vector3(0.008, 0.07, 0.008), "#c9b48a", Vector3(0.05, 0.14, 0))
+	return n
+var _dolu := {}
+var _dolu_n := -1
+func bina_icinde(p: Vector3) -> bool:
+	var bl: Array = kayit_v.get("b", [])
+	if bl.size() != _dolu_n:
+		_dolu.clear(); _dolu_n = bl.size()
+		for b in bl:
+			if b["tip"] in ["yol", "asfalt", "tarla", "kopru", "cit", "lamba"]: continue
+			var s := bina_boy(b["tip"])
+			for dx in s:
+				for dz in s: _dolu[Vector2i(int(b["x"]) + dx, int(b["z"]) + dz)] = true
+	return _dolu.has(Vector2i(int(floor(p.x + YARI)), int(floor(p.z + YARI))))
+func at_bagla(k: Dictionary):
+	var at: Dictionary = k.at; var ry: float = at.gr.rotation.y
+	# bina içine bağlamasın: geldiği yöne doğru boş bir kare arar
+	var yan := Vector3(cos(ry), 0, -sin(ry)); var fw0 := Vector3(sin(ry), 0, cos(ry)); var o: Vector3 = at.gr.position
+	var bul := false
+	for r in [0.0, 0.3, 0.6, 0.9, 1.2, 1.6, 2.0]:
+		for j in (1 if r == 0.0 else 8):
+			var c: Vector3 = o + Vector3(cos(j * PI / 4 + PI), 0, sin(j * PI / 4 + PI)) * r
+			if not bina_icinde(c) and not bina_icinde(c + yan * 0.22) and not bina_icinde(c + fw0 * 0.3) and not bina_icinde(c - fw0 * 0.4):
+				at.gr.position = c; bul = true; break
+		if bul: break
+	var p: Vector3 = at.gr.position + Vector3(cos(ry), 0, -sin(ry)) * 0.22; p.y = 0
+	at.gr.position = p; k["atPark"] = p
+	if not is_instance_valid(k.get("direk")): k["direk"] = direk_yap()
+	var fw := Vector3(sin(ry), 0, cos(ry)); var d: Node3D = k.direk
+	d.position = p + fw * 0.2; d.rotation.y = ry + PI / 2; d.visible = true
+	if is_instance_valid(k.get("arabaN")) and k["arabaN"].visible: k["arabaN"].position = p - fw * 0.29
+	k.bL.rotation = Vector3.ZERO; k.bR.rotation = Vector3.ZERO; k.gr.position.y = 0; k.ust.rotation.x = 0
+	k.gr.position = at.gr.position - Vector3(cos(ry), 0, -sin(ry)) * 0.22
+	if _bt_on and _bt_k == k:
+		var ic := ""
+		for b in kayit_v["b"]:
+			if b["tip"] in ["yol", "asfalt", "tarla", "kopru", "cit", "lamba"]: continue
+			var s := bina_boy(b["tip"])
+			if p.x > b["x"] - YARI and p.x < b["x"] - YARI + s and p.z > b["z"] - YARI and p.z < b["z"] - YARI + s: ic = b["tip"]
+		print("PARK ", p, " icinde=", ic); hedef = p; kamera_guncelle()
+func at_coz(k: Dictionary):
+	k.erase("atPark")
+	if is_instance_valid(k.get("direk")): k["direk"].visible = false
 var _atcilik_var := false
 func koylu_atla(k: Dictionary, x: Dictionary, f: Vector3, dt: float) -> bool:
 	# web atlı köylü: atçılık varken uzak yola atla gider; ailenin at arabası varsa arabanın oturağında dizgin tutar
-	if not x.get("at") or not _atcilik_var: return false
-	var gidiyor: bool = k.has("at") and k.at.gr.visible
+	if not x.get("at") or not _atcilik_var:
+		if k.has("atPark"):
+			at_coz(k); k.at.gr.visible = false
+			if is_instance_valid(k.get("arabaN")): k["arabaN"].visible = false
+		return false
+	var gidiyor: bool = k.has("at") and k.at.gr.visible and not k.has("atPark")
+	# hedefe varmadan (bina içine girmeden) iner, atını bağlayıp kalan yolu yürür
+	if gidiyor and f.length() < 1.3:
+		at_bagla(k); return false
 	if not (f.length() > 2.5 or (gidiyor and f.length() > 0.03)): return false
 	if not k.has("at"): k["at"] = at_yap()
 	var at: Dictionary = k.at; var gr: Node3D = k.gr
+	if k.has("atPark"):
+		# bağlı atına yürüyerek gider, sonra çözüp biner; at uzakta kaldıysa (köylü başka yerden çıktıysa) yanına gelir
+		var dd: Vector3 = k.atPark - gr.position; dd.y = 0
+		if dd.length() > 0.12 and dd.length() < 4:
+			gr.position += dd.normalized() * min(dd.length(), float(k.hiz) * 1.6 * dt); gr.rotation.y = atan2(dd.x, dd.z)
+			k.faz += dt * 9.0; var sl := sin(k.faz) * 0.5; k.bL.rotation.x = sl; k.bR.rotation.x = -sl
+			return true
+		var yakin := dd.length() < 4
+		at_coz(k)
+		if not yakin: at.gr.visible = false
+		else: gr.position = Vector3(at.gr.position.x, 0, at.gr.position.z)
 	if not at.gr.visible: at.gr.position = Vector3(gr.position.x, 0, gr.position.z); at.gr.rotation.y = atan2(f.x, f.z)
 	at.gr.visible = gr.visible
 	var p: Vector3 = at.gr.position + f.normalized() * min(f.length(), float(k.hiz) * 2.3 * 1.6 * dt)
@@ -834,7 +899,10 @@ func koylu_atla(k: Dictionary, x: Dictionary, f: Vector3, dt: float) -> bool:
 	return true
 func koylu_yuru(k: Dictionary, h: Vector3, dt: float) -> bool:
 	var gr: Node3D = k.gr; var f: Vector3 = h - gr.position; f.y = 0
-	if f.length() < 0.04: binek_in(k); at_in(k); return true
+	if f.length() < 0.04:
+		binek_in(k)
+		if k.has("at") and k.at.gr.visible and not k.has("atPark"): at_bagla(k)
+		return true
 	var kp_ = kayit_v.get("kp"); var ki := koyluler.find(k)
 	if kp_ is Array and ki >= 0 and ki < kp_.size() and kp_[ki] is Dictionary and not k.get("yasli", false):
 		var x: Dictionary = kp_[ki]; var ad := ""
@@ -1018,6 +1086,60 @@ func makine_adim(dt: float):
 			var aa := sin(t * 5 + float(r.get("faz", 0))) * 0.5 if s < boy else 0.0
 			r.bL.rotation.x = aa; r.bR.rotation.x = -aa
 			var sb: Node3D = o.sb; sb.position = Vector3(x + fx * 0.16, TOPRAK_Y, z + fz * 0.16); sb.rotation.y = ryf
+# --- web traktorParkAdim: traktörü olan köylünün traktörü, kullanmadığı zaman evinin önünde park halinde durur
+var park_tr := {}
+func traktor_park_adim():
+	var kp_ = kayit_v.get("kp"); var kul := {}
+	if kp_ is Array and _benzinlik_var:
+		var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
+		var ev_say := {}
+		for i in min(kp_.size(), koyluler.size()):
+			if not kp_[i] is Dictionary or not kp_[i].get("traktor") or evler.is_empty(): continue
+			var ev: Dictionary = evler[i % evler.size()]
+			if not park_tr.has(i):
+				var n := Node3D.new(); add_child(n); var s := sahne_yukle("traktor")
+				if s: s.scale = Vector3.ONE * 0.62; s.rotation.y = PI; n.add_child(s)
+				park_tr[i] = n
+			kul[i] = true
+			var no: int = int(ev_say.get(int(ev["id"]), 0)); ev_say[int(ev["id"])] = no + 1
+			var aa: float = int(ev.get("rot", 0)) * PI / 2; var m := bina_merkez(ev); var yan := -0.34 if no % 2 else 0.34
+			var t: Node3D = park_tr[i]; t.position = Vector3(m.x + sin(aa) * 0.8 + cos(aa) * yan, 0, m.z + cos(aa) * 0.8 - sin(aa) * yan); t.rotation.y = aa + PI / 2
+	for i in park_tr.keys():
+		if not kul.has(i): park_tr[i].queue_free(); park_tr.erase(i)
+func traktor_park_gor():
+	if _bt_on and _bt_ad == "trpark":
+		for i_ in park_tr:
+			if park_tr[i_].visible:
+				hedef = park_tr[i_].position; kamera_guncelle()
+				break
+	for i in park_tr:
+		var k = koyluler[i] if i < koyluler.size() else null
+		park_tr[i].visible = (_bt_ad == "trpark") or not (k != null and k.get("binekAd") == "traktor" and is_instance_valid(k.get("binekN")) and k["binekN"].visible)
+# --- web atCiftligiAdim: atçılık padokunda binilmeyen atlar gezinir
+var ahir_atlari := []
+var _atcilik_b = null
+func at_ciftligi_adim(dt: float):
+	var ciftlik = _atcilik_b
+	var n := 0
+	if ciftlik != null:
+		var binen := 0; var sahip := 0
+		for k in koyluler: if k.has("at") and k.at.gr.visible: binen += 1
+		for x in (kayit_v.get("kp", []) if kayit_v.get("kp") is Array else []): if x is Dictionary and x.get("at"): sahip += 1
+		n = max(1, sahip - binen + 2)
+	while ahir_atlari.size() < n:
+		var at := at_yap(); at.gr.visible = true; at["ilk"] = true; at["bekle"] = 0.0; at["hedef"] = Vector3.ZERO; ahir_atlari.append(at)
+	while ahir_atlari.size() > n: ahir_atlari.pop_back().gr.queue_free()
+	if ciftlik == null: return
+	var m := bina_merkez(ciftlik); m.y = 0
+	for at in ahir_atlari:
+		var gr: Node3D = at.gr
+		if at.ilk: at.ilk = false; gr.position = m + Vector3(randf() - 0.5, 0, randf() - 0.5); at.hedef = gr.position
+		var d: Vector3 = at.hedef - gr.position; d.y = 0
+		if d.length() > 0.03:
+			gr.position += d.normalized() * min(d.length(), dt * 0.25); gr.rotation.y = lerp_angle(gr.rotation.y, atan2(d.x, d.z), dt * 5); at_adim(at, dt, true)
+		else:
+			at_adim(at, dt, false); at.bekle -= dt
+			if at.bekle <= 0: at.bekle = randf_range(2, 7); at.hedef = m + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7))
 # --- web bicerAdim: biçerdöveri olan köylü mesai saatinde olgun tarlayı kendisi biçer (üç gidiş-dönüş, 9 sn), ürün ambara
 var bicerler := {}
 var _benzinlik_var := false
@@ -1071,6 +1193,7 @@ func cubuk_yap(ata: Node3D) -> MeshInstance3D:
 	return dol
 func cubuk_guncelle():
 	for k in tarlacilar:
+		k.gr.visible = not (k.b["tip"] == "tarla" and ekin_asama(k.b) == 2)
 		if not k.has("cubuk"): continue
 		var b: Dictionary = k.b; var f := 0.0
 		if b.get("ekin") is Dictionary:
@@ -4683,7 +4806,10 @@ func _process(dt):
 	if _isik_say <= 0:
 		gun_isigi(); _isik_say = 1.0; saat_guncelle()
 		if not kayit_v.is_empty():
-			koylu_ayarla(); yokken_gecen(); isci_rapor(); dayi_adim(); koylu_kazanc(1.0); _atcilik_var = bina_var("atcilik"); _benzinlik_var = bina_var("benzinlik") or _bt_on; olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
+			koylu_ayarla(); yokken_gecen(); isci_rapor(); dayi_adim(); koylu_kazanc(1.0); _atcilik_var = bina_var("atcilik"); _atcilik_b = null
+			for b_ in kayit_v["b"]:
+				if b_["tip"] == "atcilik" and b_.get("insa") == null: _atcilik_b = b_; break
+			_benzinlik_var = bina_var("benzinlik") or _bt_on; traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
 			if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
 			etkinlik_adim()
 			if _halk_say == 4 and "--hedefac" in OS.get_cmdline_user_args() and _modal == null: hedef_ac()
@@ -4720,7 +4846,7 @@ func _process(dt):
 			d.rotation.y = lerp_angle(d.rotation.y, atan2(fark.x, fark.z), dt * 4)
 		else:
 			h.h = Vector3(randf_range(-0.55, 0.55), 0.04, randf_range(-0.1, 0.9)); h.bekle = 1.5 + randf() * 4
-	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); yagis_adim(dt)
+	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); yagis_adim(dt)
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
