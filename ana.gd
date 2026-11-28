@@ -1215,6 +1215,130 @@ func imam_adim(dt: float):
 	imam.et.visible = mesafe < 26
 	if tur != "piknik" and tur != "ates" and gr.position.y < 0: gr.position.y = 0; imam.bL.rotation.x = 0; imam.bR.rotation.x = 0
 	if "--imamtest" in OS.get_cmdline_user_args(): hedef = gr.position; kamera_guncelle()
+# --- web cocukAdim: nüfustaki çocuklar (en çok 12) — ders saatinde okulda, teneffüste okul önünde koşuşur; akşamüstü meydanda çınarın çevresinde koşar; diğer vakit parkta/evlerin önünde hoplayıp oynar; bayramda kapı kapı şeker toplar; gece evde
+var cocuklar := []
+var _cocuk_b := {}
+func cocuk_kisiler() -> Array:
+	var l: Array = kayit_v.get("nufus", []) if kayit_v.get("nufus") is Array else []
+	return l.filter(func(k): return k is Dictionary and yas(k) >= 3 and yas(k) < YETISKIN_YAS).slice(0, 12)
+func cocuk_ayarla():
+	# 1 sn'de bir: çocuk listesi ve binalar
+	var gece: bool = _etk.get("tur", "") in ["uyku", "ates"]
+	var ck := cocuk_kisiler(); var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
+	var istenen: int = 0 if gece or evler.is_empty() else ck.size()
+	while cocuklar.size() > istenen: cocuklar.pop_back().gr.queue_free()
+	for i in istenen:
+		var kisi: Dictionary = ck[i]; var olcek: float = 0.5 + min(1.0, yas(kisi) / 17.0) * 0.38
+		if i >= cocuklar.size() or cocuklar[i].kisi != kisi:
+			var ad: String = ("k" if kisi.get("cins") == "k" else "e") + str((i + 3) % 4)
+			if donem_kip != "" and randf() < 0.5: ad += donem_kip
+			var c := insan_yap(ad); add_child(c.gr)
+			var ev: Dictionary = evler[i % evler.size()]; c.gr.position = kapi_poz(ev)
+			c["kisi"] = kisi; c["hiz"] = 0.45; c["faz"] = randf() * TAU; c["bekle"] = 0.0; c["hedef"] = c.gr.position; c["cocuk"] = true
+			if i < cocuklar.size(): cocuklar[i].gr.queue_free(); cocuklar[i] = c
+			else: cocuklar.append(c)
+		cocuklar[i].gr.scale = Vector3.ONE * olcek
+	_cocuk_b = {"evler": evler, "park": kayit_v["b"].filter(func(q): return q["tip"] == "park" and q.get("insa") == null), "okul": null, "lise": null, "meydan": null}
+	for q in kayit_v["b"]:
+		if q.get("insa") != null: continue
+		for t in ["okul", "lise", "meydan"]:
+			if q["tip"] == t and _cocuk_b[t] == null: _cocuk_b[t] = q
+func cocuk_adim(dt: float):
+	if cocuklar.is_empty() or _cocuk_b.is_empty(): return
+	var h := oyun_saati(); var tt := simdi_ms() / 1000.0
+	var ilk = _cocuk_b["okul"]; var lise = _cocuk_b["lise"]
+	var ders: bool = (ilk != null or lise != null) and h >= 8.5 and h < 14.0
+	var teneffus: bool = ders and fmod(h * 60.0, 60.0) >= 50.0
+	var evler: Array = _cocuk_b["evler"]; var parklar: Array = _cocuk_b["park"]; var mey = _cocuk_b["meydan"]
+	for i in cocuklar.size():
+		var k: Dictionary = cocuklar[i]; var gr: Node3D = k.gr; var y := yas(k.kisi)
+		gr.position.y = 0.0
+		if _etk.get("tur", "") == "bayram" and not evler.is_empty():
+			gr.visible = true
+			if koylu_yuru(k, k.hedef, dt):
+				k.bekle -= dt; k.kR.rotation.x = -1.1
+				if k.bekle <= 0: k["kapi"] = (int(k.get("kapi", i)) + 1) % evler.size(); k.hedef = kapi_poz(evler[k.kapi]); k.bekle = randf_range(2, 4)
+			continue
+		var okul = lise if (lise != null and y >= 14) else (ilk if ilk != null else lise)
+		if ders and okul != null and y >= 6:
+			var om := bina_merkez(okul); var aa: float = int(okul.get("rot", 0)) * PI / 2; var ca := cos(aa); var sa := sin(aa)
+			if teneffus:
+				if not gr.visible: gr.visible = true; gr.position = kapi_poz(okul); k.bekle = 0.0; k.hedef = gr.position
+				if koylu_yuru(k, k.hedef, dt):
+					k.bekle -= dt
+					if k.bekle <= 0:
+						var lx := randf_range(-0.75, 0.75); var lz := 0.15 + randf() * 0.65
+						k.hedef = Vector3(om.x + ca * lx + sa * lz, 0, om.z - sa * lx + ca * lz); k.hiz = randf_range(0.35, 0.55); k.bekle = randf_range(0.3, 1.3)
+					else: gr.position.y = abs(sin(tt * 9 + i)) * 0.03
+			elif gr.visible:
+				k.hiz = 0.45
+				if koylu_yuru(k, kapi_poz(okul), dt): gr.visible = false
+			continue
+		if not gr.visible:
+			gr.visible = true
+			if okul != null: gr.position = kapi_poz(okul)
+			k.hedef = gr.position
+		if mey != null and h >= 16.5 and h < 20.5 and (parklar.is_empty() or i % 2 == 0):
+			# çınarın çevresinde koşar
+			var m := bina_merkez(mey); var r := 1.05
+			if not k.get("kos", false):
+				var a0 := i * 0.8; k.hiz = 0.4
+				if koylu_yuru(k, m + Vector3(cos(a0), 0, sin(a0)) * r, dt): k["kos"] = true; k["kosA"] = a0
+				continue
+			k.kosA = float(k.kosA) + dt * 0.45 * (1.0 if i % 2 else -1.0)
+			var p := m + Vector3(cos(k.kosA), 0, sin(k.kosA)) * r
+			gr.rotation.y = atan2(p.x - gr.position.x, p.z - gr.position.z)
+			var f := sin(tt * 11 + i); gr.position = Vector3(p.x, abs(f) * 0.01, p.z)
+			k.bL.rotation.x = f * 0.7; k.bR.rotation.x = -f * 0.7; k.kL.rotation.x = -f * 0.6; k.kR.rotation.x = f * 0.6
+			continue
+		k["kos"] = false
+		var park: Dictionary = parklar[i % parklar.size()] if not parklar.is_empty() else evler[i % evler.size()]
+		var pm := bina_merkez(park)
+		if koylu_yuru(k, k.hedef, dt):
+			k.bekle -= dt; k.kR.rotation.x = 0; k.kL.rotation.x = 0
+			if k.bekle <= 0:
+				k.hiz = randf_range(0.3, 0.45)
+				var sp := 2.6 if randf() < 0.7 else 6.0
+				k.hedef = Vector3(pm.x + randf_range(-0.5, 0.5) * sp, 0, pm.z + randf_range(-0.5, 0.5) * sp)
+				if bina_icinde(k.hedef) and not parklar.has(park): k.hedef = kapi_poz(park)
+				k.bekle = randf_range(0.3, 1.8)
+			else: gr.position.y = abs(sin(tt * 9 + i)) * 0.03  # hoplayıp zıplıyor
+# --- web meydanSirasi/meydanAdim: akşamüstü (16:30–20:30) işi bitenlerin bir kısmı meydana gelir; çınarın çevresindeki taş halkada ve köşe banklarında oturur, bazıları ayakta sohbet eder
+const MEYDAN_YER_N := 26
+var _meydan_sira := {}
+func meydan_yer(j: int) -> Dictionary:
+	if j < 12: var aa := j / 12.0 * TAU; return {"x": cos(aa) * 0.38, "z": sin(aa) * 0.38, "otur": true, "bak": 1.0}
+	if j < 20:
+		var q := (j - 12) / 2; var s := -0.08 if (j - 12) % 2 == 0 else 0.08; var aa := PI / 4 + q * PI / 2
+		return {"x": cos(aa) * 0.86 - sin(aa) * s, "z": sin(aa) * 0.86 + cos(aa) * s, "otur": true, "bak": -1.0}
+	var aa := (j - 20) / 6.0 * TAU + 0.52; return {"x": cos(aa) * 0.62, "z": sin(aa) * 0.62, "otur": false, "bak": -1.0}
+func meydan_sirasi():
+	_meydan_sira = {}
+	var mey = _cocuk_b.get("meydan"); var h := oyun_saati()
+	if mey == null or h < 16.5 or h >= 20.5 or not _etk.is_empty(): return
+	var g := gun_no(); var n := 0
+	for i in koyluler.size():
+		var k: Dictionary = koyluler[i]
+		if k.get("insaB") != null or (k.get("isB") != null and h < 18.0): continue
+		if (i * 7 + g) % 5 > 2: continue
+		if n < MEYDAN_YER_N: _meydan_sira[i] = n; n += 1
+func meydan_koylu(k: Dictionary, dt: float) -> bool:
+	var ki := koyluler.find(k)
+	if not _meydan_sira.has(ki):
+		if k.get("meydanda", false):
+			k.erase("meydanda"); k.gr.position.y = 0; k.bL.rotation.x = 0; k.bR.rotation.x = 0; k.kL.rotation.x = 0; k.kR.rotation.x = 0; k.bekle = 0.0
+		return false
+	if k.get("od") != null: oduncu_birak(k)
+	var j: int = _meydan_sira[ki]; var y := meydan_yer(j); var m := bina_merkez(_cocuk_b["meydan"])
+	var yer := Vector3(m.x + y.x, 0, m.z + y.z)
+	var hz: float = k.hiz; k.hiz = min(hz, 0.3)
+	var vardi := koylu_yuru(k, yer, dt); k.hiz = hz
+	if not vardi: k.gr.position.y = 0; return true
+	k["meydanda"] = true; k.gr.rotation.y = atan2(y.x * y.bak, y.z * y.bak)
+	var f := simdi_ms() / 1000.0 * 0.8 + j * 1.7
+	if y.otur: k.gr.position.y = -0.005; k.bL.rotation.x = -1.45; k.bR.rotation.x = -1.45; k.kR.rotation.x = -0.5 + max(0.0, sin(f)) * 0.5; k.kL.rotation.x = -0.5
+	else: k.kR.rotation.x = -0.3 - max(0.0, sin(f * 2)) * 0.6; k.kL.rotation.x = -0.2
+	return true
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -1417,6 +1541,7 @@ func koylu_adim(dt: float):
 		if k.get("insaB") != null:
 			if k.get("od") != null: oduncu_birak(k)
 			insaat_adim(k, dt); continue
+		if meydan_koylu(k, dt): continue
 		var isb = k.get("isB")
 		if isb != null and isb["tip"] == "oduncu": oduncu_adim(k, dt, isb); continue
 		if k.get("od") != null: oduncu_adim(k, dt); continue
@@ -5157,6 +5282,8 @@ func _process(dt):
 				if b_["tip"] == "cami" and _cami_b == null: _cami_b = b_
 				elif b_["tip"] == "hayiryeri" and _hayir_b == null: _hayir_b = b_
 				elif b_["tip"] == "lojman" and _lojman_b == null: _lojman_b = b_
+			cocuk_ayarla(); meydan_sirasi()
+			if "--cocuktest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("COCUK ", cocuklar.size(), " kosan ", cocuklar.filter(func(c): return c.get("kos", false)).size(), " gorunen ", cocuklar.filter(func(c): return c.gr.visible).size(), " meydan ", _meydan_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("meydanda", false)).size(), " yaslar ", (kayit_v.get("nufus", []) as Array).map(func(q): return yas(q)).slice(-12))
 			_iskeleler = kayit_v["b"].filter(func(q): return q["tip"] == "iskele" and q.get("insa") == null)
 			_benzinlik_var = bina_var("benzinlik") or _bt_on; traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
 			if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
@@ -5201,7 +5328,7 @@ func _process(dt):
 			d.rotation.y = lerp_angle(d.rotation.y, atan2(fark.x, fark.z), dt * 4)
 		else:
 			h.h = Vector3(randf_range(-0.55, 0.55), 0.04, randf_range(-0.1, 0.9)); h.bekle = 1.5 + randf() * 4
-	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); yagis_adim(dt)
+	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); yagis_adim(dt)
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
