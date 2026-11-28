@@ -1232,7 +1232,8 @@ func cubuk_yap(ata: Node3D) -> MeshInstance3D:
 	return dol
 func cubuk_guncelle():
 	for k in tarlacilar:
-		k.gr.visible = not (k.b["tip"] == "tarla" and ekin_asama(k.b) == 2)
+		var hs := oyun_saati()
+		k.gr.visible = not (k.b["tip"] == "tarla" and ekin_asama(k.b) == 2) and _etk.is_empty() and hs >= 7.0 and hs < 18.5
 		if not k.has("cubuk"): continue
 		var b: Dictionary = k.b; var f := 0.0
 		if b.get("ekin") is Dictionary:
@@ -4132,8 +4133,22 @@ func asker_dugun_adim():
 			bildir("%s askere çağrıldı! %s 16:30'da köy meydanında davul zurnayla uğurlanacak." % [k["ad"], "Bugün" if int(kayit_v["ozel"]["gun"]) == gun_no() else "Yarın"])
 			return
 # etkinlik: şu an cenaze ya da uğurlama/düğün var mı, nerede
+# web günün akışı (saat cinsinden; web saniyeleri / 120): namaz 75 sn, piknik öğle namazından sonra 90 sn, ateş yatsıdan sonra 23:00'e kadar, 23:00–05:45 uyku
+const VAKIT := [["Sabah", 6.0], ["Öğle", 12.5], ["İkindi", 15.5], ["Akşam", 18.5], ["Yatsı", 20.0]]
+const NAMAZ_S := 75.0 / 120.0
+const PIKNIK_BAS_S := 12.5 + 85.0 / 120.0
+const PIKNIK_S := 90.0 / 120.0
+const ATES_BAS_S := 20.0 + 90.0 / 120.0
+const ATES_BIT_S := 23.0
+const UYKU_BIT_S := 5.75
+const BAYRAM_BAS_S := 8.0
+const BAYRAM_BIT_S := 10.5
+var _cami_b = null
 func etkinlik() -> Dictionary:
 	var h := oyun_saati()
+	if _cami_b != null:
+		for v in VAKIT:
+			if h >= float(v[1]) and h < float(v[1]) + NAMAZ_S: return {"tur": "namaz", "ad": v[0], "yer": kapi_poz(_cami_b), "f": (h - float(v[1])) / NAMAZ_S}
 	var c = kayit_v.get("cenaze")
 	if c is Dictionary and int(c["gun"]) == gun_no() and h >= CENAZE_BAS_S and h < CENAZE_BAS_S + CENAZE_SURE_S and bina_var("mezarlik"):
 		for b in kayit_v["b"]:
@@ -4147,22 +4162,84 @@ func etkinlik() -> Dictionary:
 				if b["tip"] == t and b.get("insa") == null: yer = kapi_poz(b) + (kapi_poz(b) - bina_merkez(b)).normalized() * 0.6; bulundu = true; break
 			if bulundu: break
 		return {"tur": o["tur"], "yer": yer, "f": (h - OZEL_BAS_S) / OZEL_SURE_S}
+	if koyluler.size() >= 2:
+		if bayram() != "" and h >= BAYRAM_BAS_S and h < BAYRAM_BIT_S: return {"tur": "bayram", "ad": bayram(), "yer": ates_yeri(), "f": (h - BAYRAM_BAS_S) / (BAYRAM_BIT_S - BAYRAM_BAS_S)}
+		var cz = kayit_v.get("cenaze")
+		if h >= PIKNIK_BAS_S and h < PIKNIK_BAS_S + PIKNIK_S and not (cz is Dictionary and int(cz["gun"]) == gun_no()): return {"tur": "piknik", "yer": sofra_yeri(0), "f": (h - PIKNIK_BAS_S) / PIKNIK_S}
+		if h >= ATES_BAS_S and h < ATES_BIT_S: return {"tur": "ates", "yer": ates_yeri(), "f": (h - ATES_BAS_S) / (ATES_BIT_S - ATES_BAS_S)}
+	if h >= ATES_BIT_S or h < UYKU_BIT_S: return {"tur": "uyku", "yer": Vector3(hedef.x, 0, hedef.z), "f": 0.0}
 	return {}
+# web bosMeydan: tarla, bina, yol ve su olmayan 3x3 boş alan (yakından uzağa arar)
+var _meydan_c := {}
+func bos_meydan(anahtar: String, ref: Vector3, kacin: Array = []) -> Vector3:
+	var imza := "%d:%d,%d" % [kayit_v["b"].size(), int(round(ref.x)), int(round(ref.z))]
+	var c = _meydan_c.get(anahtar)
+	if c != null and c[0] == imza: return c[1]
+	var dolu := {}
+	for b in kayit_v["b"]:
+		var s := bina_boy(b["tip"])
+		for dx in s:
+			for dz in s: dolu[(int(b["z"]) + dz) * WN + int(b["x"]) + dx] = true
+	var bos := func(x: int, z: int) -> bool:
+		if x < 0 or z < 0 or x >= WN or z >= WN: return false
+		var i := z * WN + x
+		return int(arazi_t[i]) == 1 and not dolu.has(i)
+	var rx := int(floor(ref.x + YARI)); var rz := int(floor(ref.z + YARI)); var en = null
+	for r in 11:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if en != null or max(abs(dx), abs(dz)) != r: continue
+				var ok := true
+				for aa in [-1, 0, 1]:
+					for bb in [-1, 0, 1]:
+						if ok and not bos.call(rx + dx + aa, rz + dz + bb): ok = false
+				if not ok: continue
+				var p := Vector3(rx + dx + 0.5 - YARI, 0, rz + dz + 0.5 - YARI); var uzak := true
+				for q in kacin: if (q as Vector3).distance_to(p) < 1.8: uzak = false
+				if uzak: en = p
+		if en != null: break
+	var v: Vector3 = en if en != null else ref
+	_meydan_c[anahtar] = [imza, v]; return v
+func ates_yeri() -> Vector3:
+	var b = null
+	for t in ["muhtar", "ambar"]:
+		for q in kayit_v["b"]:
+			if q["tip"] == t and q.get("insa") == null: b = q; break
+		if b != null: break
+	if b == null: return Vector3(hedef.x, 0, hedef.z)
+	var m := bina_merkez(b); var s := bina_boy(b["tip"]); var aa: float = int(b.get("rot", 0)) * PI / 2
+	return bos_meydan("ates", m + Vector3(sin(aa), 0, cos(aa)) * (s / 2.0 + 1.4))
+func sofra_sayisi() -> int: return min(5, max(1, int(ceil((koyluler.size() + 1) / 4.0))))
+func sofra_yeri(g: int) -> Vector3:
+	var b = null
+	for t in ["park", "ambar"]:
+		for q in kayit_v["b"]:
+			if q["tip"] == t and q.get("insa") == null: b = q; break
+		if b != null: break
+	if b == null: return Vector3(hedef.x, 0, hedef.z)
+	var m := bina_merkez(b); var s := bina_boy(b["tip"]); var aa := float(g) / sofra_sayisi() * TAU + 0.6; var r := s / 2.0 + 1.6 + (g % 2) * 0.9
+	var once := []
+	for k in g: once.append(sofra_yeri(k))
+	return bos_meydan("sofra%d" % g, m + Vector3(cos(aa) * r, 0, sin(aa) * r), once)
 var _etk := {}
 var _etk_kok: Node3D
 func etkinlik_adim():
 	var e := etkinlik()
 	if e.is_empty() != _etk.is_empty() or (not e.is_empty() and e["tur"] != _etk.get("tur")):
 		if _etk_kok: _etk_kok.queue_free(); _etk_kok = null
-		for k in koyluler: k.erase("etkH"); k.ust.rotation.x = 0; k.gr.visible = true
+		for k in koyluler:
+			k.erase("etkH"); k.erase("etkGiz"); k.erase("etkKapi"); k.erase("etkBak"); k.ust.rotation.x = 0; k.gr.visible = true; k.gr.position.y = 0
+			k.bL.rotation.x = 0; k.bR.rotation.x = 0
 		if not e.is_empty():
 			_etk_kok = Node3D.new(); add_child(_etk_kok); _etk_kok.position = e["yer"]
 			if e["tur"] == "cenaze":
 				var t := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.12, 0.07, 0.3); t.mesh = bm; t.position.y = 0.06
 				var mt := StandardMaterial3D.new(); mt.albedo_color = Color.html("#2f5a35"); t.material_override = mt; _etk_kok.add_child(t)  # yeşil örtülü tabut
+			if e["tur"] in ["namaz", "uyku", "piknik", "ates", "bayram"]: gunluk_etkinlik_kur(e)
 			var kat: Array = koyluler.filter(func(k): return k.get("insaB") == null)
 			kat.sort_custom(func(a, b): return (a.gr.position - e["yer"]).length_squared() < (b.gr.position - e["yer"]).length_squared())
 			kat = kat.slice(0, 18)
+			if e["tur"] in ["namaz", "uyku", "piknik", "ates", "bayram"]: kat = []
 			for i in kat.size():
 				var k: Dictionary = kat[i]; oduncu_birak(k)
 				if e["tur"] == "cenaze":
@@ -4172,6 +4249,10 @@ func etkinlik_adim():
 					var a := TAU * i / kat.size(); k["etkH"] = e["yer"] + Vector3(cos(a), 0, sin(a)) * 0.6
 				k["etkI"] = i
 	_etk = e
+	if not e.is_empty() and e["tur"] == "ates" and is_instance_valid(_etk_kok): ates_titret()
+	if not e.is_empty() and "--etktest" in OS.get_cmdline_user_args():
+		hedef = e["yer"] + Vector3(0.3, 0, 0.3); kamera_guncelle()
+		if _halk_say % 10 == 0: print("ETK ", e["tur"], " gorunen ", koyluler.filter(func(k): return k.gr.visible).size(), "/", koyluler.size(), " varan ", koyluler.filter(func(k): return k.has("etkH") and (k.gr.position - k.etkH).length() < 0.1).size())
 	if not e.is_empty() and ("--duguntest" in OS.get_cmdline_user_args() or "--cenazetest" in OS.get_cmdline_user_args() or "--ugurlamatest" in OS.get_cmdline_user_args()): hedef = e["yer"] + Vector3(0.8, 0, 0); kamera_guncelle()
 # uğurlama ve düğün görselleri (web ozelGorselAdim): askeri kamyon meydanın yanında bekler, asker el sallar, sonunda binip gider; düğünde gelinin al duvağı
 var _kamyon: Node3D
@@ -4205,8 +4286,109 @@ func ozel_gorsel_adim(dt: float):
 			var mt := StandardMaterial3D.new(); mt.albedo_color = Color.html("#c4141c"); c.material_override = mt; _duvak.add_child(c)
 			var t := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.012; sm.height = 0.024; t.mesh = sm; var mt2 := StandardMaterial3D.new(); mt2.albedo_color = Color.html("#e8c65a"); t.material_override = mt2; t.position.y = 0.06; _duvak.add_child(t)
 			_duvak.position = Vector3(0, 0.2, -0.004); k0.ust.add_child(_duvak)
+# web etkinlikKoylu: namazda erkekler camiye girer, kadınlar evinde kılar; gece herkes evine çekilir; öğlen sofralarda piknik, akşam ateş başı, bayramda meydanda bayramlaşma
+func gunluk_etkinlik_kur(e: Dictionary):
+	var tur: String = e["tur"]; var n := koyluler.size()
+	var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
+	if tur == "ates":
+		_etk_kok.add_child(ates_yap())
+		if e["f"] < 0.02: bildir("Akşam oldu, köylüler ateşin başında toplandı.")
+	if tur == "bayram" and e["f"] < 0.02: bildir("%s kutlu olsun! Köylüler meydanda bayramlaşıyor." % e["ad"]); gazete("%s: köy meydanında bayramlaşıldı, büyüklerin eli öpüldü." % e["ad"])
+	if tur == "piknik":
+		for g in sofra_sayisi():
+			var so := sofra_yap(g); _etk_kok.add_child(so); so.global_position = sofra_yeri(g); so.rotation.y = g * 0.9
+	for i in n:
+		var k: Dictionary = koyluler[i]; oduncu_birak(k)
+		if k.get("insaB") != null: insaat_birak(k)
+		k["etkI"] = i; k.erase("etkGiz"); k.erase("etkBak")
+		var kadin := i % 2 == 1
+		if tur == "uyku" or (tur == "namaz" and kadin):
+			if evler.is_empty(): continue
+			k["etkH"] = kapi_poz(evler[i % evler.size()]); k["etkGiz"] = true
+		elif tur == "namaz":
+			var cm := bina_merkez(_cami_b); var ca: float = int(_cami_b.get("rot", 0)) * PI / 2
+			k["etkKapi"] = kapi_poz(_cami_b); k["etkH"] = cm + Vector3(sin(ca), 0, cos(ca)) * 0.05 + Vector3(cos(ca), 0, -sin(ca)) * ((i % 3) - 1) * 0.12; k["etkGiz"] = true
+		elif tur == "ates":
+			var m := ates_yeri(); var aa: float = TAU * i / max(1, n); var r := 0.75 + (i % 2) * 0.25
+			k["etkH"] = m + Vector3(cos(aa), 0, sin(aa)) * r
+		elif tur == "bayram":
+			var m := ates_yeri(); var cn := i >> 1; var nn: int = max(1, int(ceil(n / 2.0))); var ca := TAU * cn / nn
+			var mer := m + Vector3(cos(ca), 0, sin(ca)) * 0.95; var yan := Vector3(cos(ca + PI / 2), 0, sin(ca + PI / 2)) * (0.09 if i % 2 else -0.09)
+			k["etkH"] = mer + yan; k["etkBak"] = mer
+		else:
+			var ns := sofra_sayisi(); var g := i % ns; var sira := i / ns; var m := sofra_yeri(g); var aa: float = sira / 4.0 * TAU + g
+			k["etkH"] = m + Vector3(cos(aa) * 0.48, 0, sin(aa) * 0.48 * 0.85); k["etkBak"] = m
+var _sofra_mt := {}
+func _smt(h: String) -> StandardMaterial3D:
+	if not _sofra_mt.has(h): var m := StandardMaterial3D.new(); m.albedo_color = Color.html(h); m.roughness = 0.9; _sofra_mt[h] = m
+	return _sofra_mt[h]
+func sofra_yap(g: int) -> Node3D:
+	var n := Node3D.new(); var renk: String = ["#c23b3b", "#3e6fa8", "#d9a33a", "#3e8a4a", "#8a3a6a"][g % 5]
+	var parca := func(pm: PrimitiveMesh, h: String, p: Vector3):
+		var mi := MeshInstance3D.new(); mi.mesh = pm; mi.material_override = _smt(h); mi.position = p; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(mi)
+	var b0 := BoxMesh.new(); b0.size = Vector3(0.8, 0.008, 0.6); parca.call(b0, renk, Vector3(0, 0.006, 0))
+	for k in 3: var bs := BoxMesh.new(); bs.size = Vector3(0.8, 0.009, 0.05); parca.call(bs, "#f2ede0", Vector3(0, 0.007, -0.2 + k * 0.2))
+	var sp := CylinderMesh.new(); sp.top_radius = 0.07; sp.bottom_radius = 0.055; sp.height = 0.08; parca.call(sp, "#c49b45", Vector3(0.08, 0.05, 0.04))  # sepet
+	var ek := SphereMesh.new(); ek.radius = 0.03; ek.height = 0.06; parca.call(ek, "#c4302b", Vector3(0, 0.035, -0.08))  # domates
+	var ky := CylinderMesh.new(); ky.top_radius = 0.045; ky.bottom_radius = 0.045; ky.height = 0.025; parca.call(ky, "#d6a565", Vector3(-0.16, 0.02, 0.08))  # ekmek
+	var si := CylinderMesh.new(); si.top_radius = 0.02; si.bottom_radius = 0.025; si.height = 0.08; parca.call(si, "#3e6b4a", Vector3(-0.05, 0.045, 0.12))  # ayran şişesi
+	return n
+# web ates: taş çember, çapraz odunlar, titreyen alevler ve turuncu ışık
+var _alevler: Array = []
+var _ates_isik: OmniLight3D
+func ates_yap() -> Node3D:
+	var g := Node3D.new(); _alevler = []
+	for k in 7:
+		var aa := k / 7.0 * TAU; var t := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.06; sm.height = 0.08; sm.radial_segments = 6; sm.rings = 3; t.mesh = sm
+		t.material_override = _smt("#8a857c"); t.position = Vector3(cos(aa) * 0.2, 0.03, sin(aa) * 0.2); g.add_child(t)
+	for k in 4:
+		var o := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.025; cm.bottom_radius = 0.03; cm.height = 0.3; cm.radial_segments = 6; o.mesh = cm
+		o.material_override = _smt("#4a3020"); o.position.y = 0.06; o.rotation = Vector3(0, k * 0.8, 1.2); g.add_child(o)
+	for k in 5:
+		var al := MeshInstance3D.new(); var cn := CylinderMesh.new(); cn.top_radius = 0.0; cn.bottom_radius = 0.05 + (k % 2) * 0.02; cn.height = 0.22; cn.radial_segments = 6; al.mesh = cn
+		var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_color = Color.html("#ffe08a" if k < 2 else "#ffa23a"); al.material_override = mt
+		al.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; al.position = Vector3(cos(k * 1.3) * 0.05, 0.14, sin(k * 1.3) * 0.05); g.add_child(al); _alevler.append(al)
+	_ates_isik = OmniLight3D.new(); _ates_isik.light_color = Color.html("#ff9a40"); _ates_isik.omni_range = 4.0; _ates_isik.light_energy = 1.6; _ates_isik.position.y = 0.35; g.add_child(_ates_isik)
+	return g
+func ates_titret():
+	var t := Time.get_ticks_msec() * 0.001
+	for j in _alevler.size():
+		var al: MeshInstance3D = _alevler[j]
+		if is_instance_valid(al): al.scale = Vector3(1, 0.75 + 0.45 * abs(sin(t * 9.0 + j * 1.7)), 1)
+	if is_instance_valid(_ates_isik): _ates_isik.light_energy = 1.4 + 0.4 * sin(t * 13.0)
+func gunluk_koylu(k: Dictionary, dt: float) -> bool:
+	var tur: String = _etk["tur"]; var i: int = k.etkI
+	if k.has("etkGiz") and not k.gr.visible: return true
+	var hz: float = k.hiz; k.hiz = 0.4
+	var h: Vector3 = k.etkH
+	if k.has("etkKapi"):
+		h = k.etkKapi
+		if (k.gr.position - h).length() < 0.08: k.erase("etkKapi")
+	var vardi := koylu_yuru(k, h, dt); k.hiz = hz
+	if not vardi or k.has("etkKapi"): return true
+	if k.has("etkGiz"): k.gr.visible = false; binek_in(k); return true
+	var t := simdi_ms() / 1000.0
+	if tur == "ates" or tur == "piknik":
+		var m: Vector3 = _etk["yer"] if tur == "ates" else k.get("etkBak", _etk["yer"])
+		k.gr.rotation.y = atan2(m.x - k.gr.position.x, m.z - k.gr.position.z)
+		if tur == "ates" and i % 3 == 0:
+			# halay çeken / oynayanlar
+			var f := t * 6.0 + i
+			k.gr.position.y = abs(sin(f)) * 0.03; k.kR.rotation.x = -2.4 + sin(f) * 0.3; k.kL.rotation.x = k.kR.rotation.x
+			k.bL.rotation.x = sin(f) * 0.4; k.bR.rotation.x = -sin(f) * 0.4; k.gr.rotation.y += sin(t * 1.5 + i) * 0.5
+		else:
+			# yere bağdaş kurup oturur, ara ara elini uzatır
+			k.ust.rotation.x = 0.0; k.gr.position.y = -0.08; k.bL.rotation.x = -1.4; k.bR.rotation.x = -1.4
+			k.kR.rotation.x = -1.2 if sin(t * 2.0 + i) > 0.6 else -0.3; k.kL.rotation.x = -0.3
+	elif tur == "bayram":
+		var mer: Vector3 = k.etkBak; k.gr.rotation.y = atan2(mer.x - k.gr.position.x, mer.z - k.gr.position.z)
+		k.bL.rotation.x = 0.0; k.bR.rotation.x = 0.0
+		if i % 4 == 1: k.ust.rotation.x = 0.55 + sin(t * 2.0 + i) * 0.1; k.kR.rotation.x = -1.2  # genç olan büyüğün elini öper
+		else: k.ust.rotation.x = 0.0; k.kR.rotation.x = -0.8 + sin(t * 6.0 + i) * 0.15
+	return true
 func etkinlik_koylu(k: Dictionary, dt: float) -> bool:
 	if _etk.is_empty() or not k.has("etkH"): return false
+	if _etk["tur"] in ["namaz", "uyku", "piknik", "ates", "bayram"]: return gunluk_koylu(k, dt)
 	var hz: float = k.hiz; k.hiz = 0.4
 	var vardi := koylu_yuru(k, k.etkH, dt); k.hiz = hz
 	if not vardi: return true
@@ -4855,6 +5037,9 @@ func _process(dt):
 			koylu_ayarla(); yokken_gecen(); isci_rapor(); dayi_adim(); koylu_kazanc(1.0); _atcilik_var = bina_var("atcilik"); _atcilik_b = null
 			for b_ in kayit_v["b"]:
 				if b_["tip"] == "atcilik" and b_.get("insa") == null: _atcilik_b = b_; break
+			_cami_b = null
+			for b_ in kayit_v["b"]:
+				if b_["tip"] == "cami" and b_.get("insa") == null: _cami_b = b_; break
 			_iskeleler = kayit_v["b"].filter(func(q): return q["tip"] == "iskele" and q.get("insa") == null)
 			_benzinlik_var = bina_var("benzinlik") or _bt_on; traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
 			if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
