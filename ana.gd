@@ -80,7 +80,7 @@ func _ready():
 func cevre_kur():
 	# web oyunundaki ışık: ACES ton eşleme, sıcak güneş, gök/toprak yarım küre ışığı
 	var g := DirectionalLight3D.new(); gunes = g; g.rotation_degrees = Vector3(-50, 35, 0); g.light_energy = 0.8; g.light_color = Color.html("#ffe6c4")
-	g.shadow_enabled = true; g.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; g.directional_shadow_max_distance = 30; g.shadow_blur = 1.5; add_child(g)
+	g.shadow_enabled = true; g.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; g.directional_shadow_max_distance = 30; g.shadow_blur = 1.5; g.shadow_opacity = 0.6; add_child(g)
 	var ortam := WorldEnvironment.new(); var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR; e.background_color = Color.html("#d3e1e6")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color.html("#a9ad9f"); e.ambient_light_energy = 0.24
@@ -1764,6 +1764,11 @@ func arayuz_kur():
 	ab.add_theme_stylebox_override("normal", ks); ab.add_theme_stylebox_override("hover", ks); ab.add_theme_stylebox_override("pressed", ks)
 	ab.set_anchors_preset(Control.PRESET_TOP_RIGHT); ab.offset_left = -78; ab.offset_right = -14; ab.offset_top = 126; ab.offset_bottom = 190; ab.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ab.pressed.connect(ayar_ac); cl.add_child(ab)
+	# web'deki 🎯 düğmesi: aşama hedefleri
+	var hb := Button.new(); hb.icon = load("res://ikon/hedef.svg"); hb.expand_icon = true; hb.custom_minimum_size = Vector2(64, 64)
+	hb.add_theme_stylebox_override("normal", ks); hb.add_theme_stylebox_override("hover", ks); hb.add_theme_stylebox_override("pressed", ks)
+	hb.set_anchors_preset(Control.PRESET_TOP_RIGHT); hb.offset_left = -78; hb.offset_right = -14; hb.offset_top = 200; hb.offset_bottom = 264; hb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hb.pressed.connect(hedef_ac); cl.add_child(hb)
 	ust_guncelle()
 	# alt menü: Siparişler, İNŞA, Ambar (şimdilik görsel)
 	var alt := HBoxContainer.new(); alt.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); alt.offset_top = -150; alt.offset_bottom = -30; alt.alignment = BoxContainer.ALIGNMENT_CENTER; alt.add_theme_constant_override("separation", 26); cl.add_child(alt)
@@ -4405,7 +4410,7 @@ var _cekildi := false
 func bildir(yazi: String):
 	if _bildirim == null:
 		_bildirim = Label.new(); _bildirim.add_theme_font_size_override("font_size", 28); _bildirim.add_theme_color_override("font_color", Color.WHITE)
-		_bildirim.add_theme_stylebox_override("normal", kutu_stil(Color(0.15, 0.1, 0.06, 0.88), 22)); _bildirim.set_anchors_preset(Control.PRESET_TOP_WIDE); _bildirim.offset_top = 210; _bildirim.offset_left = 30; _bildirim.offset_right = -30
+		_bildirim.add_theme_stylebox_override("normal", kutu_stil(Color(0.15, 0.1, 0.06, 0.88), 22)); _bildirim.set_anchors_preset(Control.PRESET_TOP_WIDE); _bildirim.offset_top = 210; _bildirim.offset_left = 30; _bildirim.offset_right = -96
 		_bildirim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _bildirim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _kok_cl.add_child(_bildirim)
 	_bildirim.text = yazi; _bildirim.visible = true; _bildirim.modulate.a = 1.0
 	var tw := create_tween(); tw.tween_interval(2.4); tw.tween_property(_bildirim, "modulate:a", 0.0, 0.4)
@@ -4783,14 +4788,14 @@ func gun_isigi():
 	var gnd: float = clamp(sin((h - 5.5) / 15.0 * PI), 0.0, 1.0)   # 5.5 doğuş, 20.5 batış
 	var gece := 1.0 - smoothstep(0.0, 0.25, gnd)
 	gunes.rotation_degrees = Vector3(-10 - 55 * gnd - 50 * gece, 35 + (h - 12) * 8 * (1.0 - gece), 0)  # ay tepeden vurur
-	gunes.light_energy = 0.8 * smoothstep(0.0, 0.3, gnd) + 0.5 * gece  # gece mavi ay ışığı, gölgeli
-	gunes.light_color = Color.html("#ffe6c4").lerp(Color.html("#ff9a5a"), 1.0 - smoothstep(0.1, 0.5, gnd)).lerp(Color.html("#7d95d6"), gece)
+	gunes.light_energy = 0.55 * smoothstep(0.0, 0.3, gnd) + 0.36 * gece  # gece mavi ay ışığı, gölgeli
+	gunes.light_color = Color.html("#ffe6c4").lerp(Color.html("#ff9a5a"), 1.0 - smoothstep(0.1, 0.5, gnd)).lerp(Color.html("#8798bd"), gece)
 	ortam_e.background_color = Color.html("#d3e1e6").lerp(Color.html("#e9b48c"), (1.0 - smoothstep(0.1, 0.4, gnd)) * (1.0 - gece)).lerp(Color.html("#0c1424"), gece)
 	ortam_e.fog_light_color = ortam_e.background_color
-	ortam_e.ambient_light_color = Color.html("#a9ad9f").lerp(Color.html("#4a5a88"), gece)
-	ortam_e.ambient_light_energy = 0.24 + 0.36 * gece
+	ortam_e.ambient_light_color = Color.html("#a9ad9f").lerp(Color.html("#4c5874"), gece)
+	ortam_e.ambient_light_energy = 0.44 + 0.02 * gece
 	# web'deki gibi gece renkler solar, mavimsi ay ışığı (yeşiller parlamasın)
-	ortam_e.adjustment_saturation = lerp(1.3, 0.85, gece); ortam_e.adjustment_brightness = lerp(1.0, 1.05, gece)
+	ortam_e.adjustment_saturation = lerp(1.3, 0.85, gece); ortam_e.adjustment_brightness = lerp(0.92, 0.92, gece)
 	if lamba_hale: lamba_hale.visible = gece > 0.1
 	# geceleri pencereler ve sokak lambaları yanar
 	for hx in ["26343a", "ffd98a"]:
