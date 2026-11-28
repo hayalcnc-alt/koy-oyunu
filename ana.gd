@@ -1244,6 +1244,10 @@ func cocuk_ayarla():
 			var ad: String = ("k" if kisi.get("cins") == "k" else "e") + str((i + 3) % 4)
 			if donem_kip != "" and randf() < 0.5: ad += donem_kip
 			var c := insan_yap(ad); add_child(c.gr)
+			if kisi.get("cins") != "k":
+				# web cocukYuz: erkek çocukların gövdesi çocuk yüzlü model
+				var cg := sahne_yukle("insan_%sc_govde" % ad)
+				if cg: cg.position.y = -0.112; var es := []; _uzuv_degis(c.ust, cg, es); es[0].queue_free()
 			var ev: Dictionary = evler[i % evler.size()]; c.gr.position = kapi_poz(ev)
 			c["kisi"] = kisi; c["hiz"] = 0.45; c["faz"] = randf() * TAU; c["bekle"] = 0.0; c["hedef"] = c.gr.position; c["cocuk"] = true
 			if i < cocuklar.size(): cocuklar[i].gr.queue_free(); cocuklar[i] = c
@@ -4837,7 +4841,27 @@ func etkinlik_adim():
 	if not e.is_empty() and "--etktest" in OS.get_cmdline_user_args():
 		hedef = e["yer"] + Vector3(0.3, 0, 0.3); kamera_guncelle()
 		if _halk_say % 10 == 0: print("ETK ", e["tur"], " havada ", koyluler.filter(func(k): return k.gr.position.y > 0.05).size(), " gorunen ", koyluler.filter(func(k): return k.gr.visible).size(), "/", koyluler.size(), " varan ", koyluler.filter(func(k): return k.has("etkH") and (k.gr.position - k.etkH).length() < 0.1).size())
-	if not e.is_empty() and ("--duguntest" in OS.get_cmdline_user_args() or "--cenazetest" in OS.get_cmdline_user_args() or "--ugurlamatest" in OS.get_cmdline_user_args()): hedef = e["yer"] + Vector3(0.8, 0, 0); kamera_guncelle()
+	if not e.is_empty() and ("--cenazetest" in OS.get_cmdline_user_args() or "--ugurlamatest" in OS.get_cmdline_user_args()): hedef = e["yer"] + Vector3(0.8, 0, 0); kamera_guncelle()
+# --- web kiyafetGiy/kiyafetCikar: düğünde gelin gelinlik, damat damatlık giyer (gövde, kol, bacak modelleri değişir); bitince eski kıyafet geri gelir
+func _uzuv_degis(ata: Node3D, yeni: Node3D, eskiler: Array):
+	var eski := ata.get_child(0); ata.remove_child(eski); eskiler.append(eski)
+	if yeni: ata.add_child(yeni); ata.move_child(yeni, 0)
+func kiyafet_giy(k: Dictionary, ad: String):
+	if k.get("kiyafet") == ad: return
+	if k.has("kiyafet"): kiyafet_cikar(k)
+	var gv := sahne_yukle("insan_%s_govde" % ad); if gv == null: return
+	gv.position.y = -0.112; var eskiler := []
+	_uzuv_degis(k.ust, gv, eskiler)
+	for u in [k.bL, k.bR]: _uzuv_degis(u, sahne_yukle("insan_%s_bacak" % ad), eskiler)
+	for u in [k.kL, k.kR]: _uzuv_degis(u, sahne_yukle("insan_%s_kol" % ad), eskiler)
+	k["kiyafet"] = ad; k["kiyafetEski"] = eskiler
+func kiyafet_cikar(k: Dictionary):
+	if not k.has("kiyafet"): return
+	var eskiler: Array = k.kiyafetEski; var atalar := [k.ust, k.bL, k.bR, k.kL, k.kR]
+	for j in 5:
+		var ata: Node3D = atalar[j]; var simdiki := ata.get_child(0); ata.remove_child(simdiki); simdiki.queue_free()
+		ata.add_child(eskiler[j]); ata.move_child(eskiler[j], 0)
+	k.erase("kiyafet"); k.erase("kiyafetEski")
 # uğurlama ve düğün görselleri (web ozelGorselAdim): askeri kamyon meydanın yanında bekler, asker el sallar, sonunda binip gider; düğünde gelinin al duvağı
 var _kamyon: Node3D
 var _duvak: Node3D
@@ -4845,6 +4869,8 @@ func ozel_gorsel_adim(dt: float):
 	var tur: String = _etk.get("tur", "")
 	if tur != "ugurlama" and _kamyon: _kamyon.queue_free(); _kamyon = null
 	if tur != "dugun" and _duvak: _duvak.queue_free(); _duvak = null
+	if tur != "dugun":
+		for k in koyluler: if k.has("kiyafet"): kiyafet_cikar(k)
 	var ozk: Array = koyluler.filter(func(k): return k.has("etkH") and int(k.get("etkI", -1)) <= 1)
 	ozk.sort_custom(func(x, y): return int(x.etkI) < int(y.etkI))
 	if tur == "" or ozk.is_empty(): return
@@ -4861,10 +4887,13 @@ func ozel_gorsel_adim(dt: float):
 		else:
 			k0["asker"] = true
 	elif tur == "dugun":
-		# gelin ile damat ortada; gelinin başında al duvak
+		# gelin ile damat ortada; gelin gelinlikli, damat damatlıklı (model yoksa gelinin başında al duvak)
 		k0["etkH"] = m + Vector3(0.08, 0, 0)
-		if ozk.size() > 1: ozk[1]["etkH"] = m - Vector3(0.08, 0, 0)
-		if _duvak == null or _duvak.get_parent() != k0.ust:
+		if ozk.size() > 1: ozk[1]["etkH"] = m - Vector3(0.08, 0, 0); kiyafet_giy(ozk[1], "damat")
+		kiyafet_giy(k0, "gelin")
+		if "--duguntest" in OS.get_cmdline_user_args(): hedef = k0.gr.position; kamera_guncelle()
+		if k0.get("kiyafet") == "gelin": pass
+		elif _duvak == null or _duvak.get_parent() != k0.ust:
 			if _duvak: _duvak.queue_free()
 			_duvak = Node3D.new(); var c := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.0; cm.bottom_radius = 0.05; cm.height = 0.11; c.mesh = cm
 			var mt := StandardMaterial3D.new(); mt.albedo_color = Color.html("#c4141c"); c.material_override = mt; _duvak.add_child(c)
