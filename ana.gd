@@ -1563,6 +1563,65 @@ func hayat_koylu(k: Dictionary, dt: float) -> bool:
 		if hy.tur == "guv": gr.position = kapi_poz(hy.ev)
 		bitir.call()
 	return true
+# --- binaları 8x8 karelik parçalarda malzemeye göre tek ağda topla (her bina modeli 5-15 malzeme = o kadar çizim çağrısı).
+# Bina düğümü (kok/s) seçim ve hesap için yerinde kalır, yalnız ağları gizlenir. İnşaattaki, iskeleli, ek parçalı binalar ve cami toplanmaz.
+const TOPLU_DISI := ["cami", "mezarlik", "mezarlik2"]
+var parca_idler := {}   # Vector2i -> {id: true}
+var bina_parca := {}    # id -> Vector2i
+var parca_kirli_l := {}
+var parca_mi := {}      # Vector2i -> MeshInstance3D
+var _toplu_kapali := "--toplukapali" in OS.get_cmdline_user_args()
+func parca_ekle(id: int, poz: Vector3):
+	var k := Vector2i(int(floor(poz.x + YARI)) >> 3, int(floor(poz.z + YARI)) >> 3)
+	bina_parca[id] = k
+	if not parca_idler.has(k): parca_idler[k] = {}
+	parca_idler[k][id] = true; parca_kirli_l[k] = true
+func parca_cikar(id: int):
+	var k = bina_parca.get(id)
+	if k == null: return
+	bina_parca.erase(id); parca_idler[k].erase(id); parca_kirli_l[k] = true
+func parca_kirli(id: int):
+	var k = bina_parca.get(id)
+	if k != null: parca_kirli_l[k] = true
+func parca_guncelle():
+	if parca_kirli_l.is_empty() or _toplu_kapali: return
+	# kameraya en yakın parçalar önce; karede en çok ~6 ms (yükleme takılmasın; bekleyen parçanın binaları tek tek çizilmeye devam eder)
+	var hk := Vector2(hedef.x + YARI, hedef.z + YARI) / 8.0
+	var l := parca_kirli_l.keys()
+	l.sort_custom(func(x, y): return Vector2(x).distance_squared_to(hk) < Vector2(y).distance_squared_to(hk))
+	var t0 := Time.get_ticks_msec(); var n := 0
+	for k in l:
+		parca_kirli_l.erase(k); parca_kur(k); n += 1
+		if Time.get_ticks_msec() - t0 > 6: break
+	if _perf and n > 0: print("PARCA ", n, " parca ", Time.get_ticks_msec() - t0, " ms, kalan ", parca_kirli_l.size())
+func parca_kur(k: Vector2i):
+	if parca_mi.has(k) and is_instance_valid(parca_mi[k]): parca_mi[k].queue_free()
+	parca_mi.erase(k)
+	var gruplar := {}; var mats := {}
+	for id in parca_idler.get(k, {}):
+		var d = bina_dugum.get(id)
+		if d == null or not is_instance_valid(d.kok): continue
+		var s: Node3D = d.s
+		var uygun: bool = not d.get("ad", "") in TOPLU_DISI and d.kok.get_child_count() == 1 and abs(s.scale.y - float(d.o)) < 0.001
+		if not uygun: s.visible = true; continue
+		s.visible = false
+		for m in s.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = m; var me: Mesh = mi.mesh
+			if me == null: continue
+			var tr: Transform3D = mi.global_transform
+			for i in me.get_surface_count():
+				var mt: Material = mi.get_surface_override_material(i)
+				if mt == null: mt = mi.material_override
+				if mt == null: mt = me.surface_get_material(i)
+				var gk := "%d_%d" % [mt.get_instance_id() if mt else 0, me.surface_get_format(i)]
+				if not gruplar.has(gk):
+					var st := SurfaceTool.new(); gruplar[gk] = st; mats[gk] = mt
+				(gruplar[gk] as SurfaceTool).append_from(me, i, tr)
+	if gruplar.is_empty(): return
+	var am := ArrayMesh.new()
+	for gk in gruplar:
+		var st: SurfaceTool = gruplar[gk]; st.commit(am); am.surface_set_material(am.get_surface_count() - 1, mats[gk])
+	var pm := MeshInstance3D.new(); pm.mesh = am; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON; add_child(pm); parca_mi[k] = pm
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -1988,8 +2047,9 @@ func bina_koy_dunya(ad: String, poz: Vector3, rot: int, id := 0):
 	var s := sahne_yukle(ad); if s == null: return
 	var kok := Node3D.new(); kok.add_child(s); add_child(kok)
 	s.scale = Vector3.ONE * float(OLCEK.get(ad, 1.0))
-	if id > 0: bina_dugum[id] = {"kok": kok, "s": s, "o": float(OLCEK.get(ad, 1.0))}
+	if id > 0: bina_dugum[id] = {"kok": kok, "s": s, "o": float(OLCEK.get(ad, 1.0)), "ad": ad}
 	kok.position = poz; kok.rotation.y = rot * PI / 2
+	if id > 0: parca_ekle(id, poz)
 	for m in s.find_children("*", "MeshInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 var _birlesik := {}
@@ -2547,6 +2607,7 @@ func bina_kaldir_dunya(b: Dictionary):
 	var id := int(b["id"])
 	var d = bina_dugum.get(id)
 	if d != null: d.kok.queue_free(); bina_dugum.erase(id)
+	parca_cikar(id)
 	for h in hayvanlar.duplicate():
 		if int(h.get("bid", 0)) == id: h.d.queue_free(); hayvanlar.erase(h)
 	if tarla_kap.has(id): tarla_kap[id].queue_free(); tarla_kap.erase(id); tarla_as.erase(id)
@@ -2597,7 +2658,7 @@ func bina_dondur(b: Dictionary):
 	b["rot"] = (int(b.get("rot", 0)) + 1) % 4
 	if b["tip"] == "lamba": yol_yenile()
 	var d = bina_dugum.get(int(b["id"]))
-	if d != null: d.kok.rotation.y = int(b["rot"]) * PI / 2
+	if d != null: d.kok.rotation.y = int(b["rot"]) * PI / 2; parca_kirli(int(b["id"]))
 	kayit_yaz_koy()
 
 func kayit_yaz_koy():
@@ -2771,7 +2832,8 @@ func bina_gorunum(b: Dictionary):
 	var isk = kok.get_node_or_null("insa_iskele")
 	if ins != null and isk == null:
 		isk = iskele_yap(BOY.get(b["tip"], 1)); isk.name = "insa_iskele"; kok.add_child(isk)
-	elif ins == null and isk != null: isk.queue_free()
+	elif ins == null and isk != null: isk.queue_free(); kok.remove_child(isk)
+	parca_kirli(int(b["id"]))
 var _isk_malz: Array = []
 func iskele_yap(boy: int) -> Node3D:
 	# web iskele(): dört direk, iki kat kuşak, çapraz destek
@@ -3992,7 +4054,7 @@ var _imece_ev = null
 func imece_iskele(ev: Dictionary) -> Node3D:
 	var d = bina_dugum.get(int(ev["id"]))
 	if d == null or not is_instance_valid(d["kok"]): return null
-	var isk := iskele_yap(BOY.get(ev["tip"], 1)); isk.scale.y = 1.15; d["kok"].add_child(isk); return isk
+	var isk := iskele_yap(BOY.get(ev["tip"], 1)); isk.scale.y = 1.15; d["kok"].add_child(isk); parca_kirli(int(ev["id"])); return isk
 func sahne_kur(id: String, v: Dictionary, yer_ = null, kac_ := 5):
 	_imece_ev = null
 	if id == "imece":
@@ -5577,7 +5639,24 @@ func bina_dugum_kok_mu(c: Node) -> bool:
 	if _bina_koklar.is_empty():
 		for d in bina_dugum.values(): _bina_koklar[d.kok] = true
 	return _bina_koklar.has(c)
+var _tt_b = null
+var _tt_v := 0
+func _parca_vsay(k) -> int:
+	var pm = parca_mi.get(k); if pm == null or not is_instance_valid(pm): return 0
+	var n := 0
+	for i in pm.mesh.get_surface_count(): n += pm.mesh.surface_get_array_len(i)
+	return n
 func _tik_ic():
+	if "--toplutest" in OS.get_cmdline_user_args():
+		if _halk_say == 3:
+			for b in kayit_v["b"]:
+				if b["tip"] == "ev" and b.get("insa") == null: _tt_b = b; break
+			var k = bina_parca[int(_tt_b["id"])]; _tt_v = _parca_vsay(k)
+			print("TT once v=", _tt_v, " gizli=", not bina_dugum[int(_tt_b["id"])].s.visible); bina_dondur(_tt_b)
+		elif _halk_say == 5:
+			var k = bina_parca[int(_tt_b["id"])]; print("TT dondu v=", _parca_vsay(k), " kirli=", parca_kirli_l.size()); _tt_v = _parca_vsay(k); bina_yik(_tt_b)
+		elif _halk_say == 7:
+			var k := Vector2i(int(_tt_b["x"]) >> 3, int(_tt_b["z"]) >> 3); print("TT yikildi v=", _parca_vsay(k), " once ", _tt_v)
 	if "--dok" in OS.get_cmdline_user_args() and _halk_say == 4: _sahne_dok()
 	for a_ in OS.get_cmdline_user_args():
 		if a_.begins_with("--gizle="):
@@ -5668,7 +5747,7 @@ func _process_devam(dt: float):
 	if _perf:
 		var t0 := Time.get_ticks_usec()
 		koylu_adim(dt); var t1 := Time.get_ticks_usec(); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); var t2 := Time.get_ticks_usec()
-		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); var t4 := Time.get_ticks_usec()
+		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle(); var t4 := Time.get_ticks_usec()
 		for x in [["koylu", t1 - t0], ["tarla", t2 - t1], ["diger", t3 - t2], ["cocukev", t4 - t3]]: _perf_t[x[0]] = float(_perf_t.get(x[0], 0)) + x[1]
 		_perf_n += 1
 		if _perf_n % (30 if DisplayServer.get_name() != "headless" else 300) == 0:
@@ -5677,7 +5756,7 @@ func _process_devam(dt: float):
 			for kk in ks.slice(0, 14): s += "%s %.0f " % [kk, _perf_t[kk] / 10.0 if str(kk).begins_with("T_") else _perf_t[kk] / 300.0]
 			print(s); _perf_t = {}
 	else:
-		koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt)
+		koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle()
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
