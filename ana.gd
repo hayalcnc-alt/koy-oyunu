@@ -304,7 +304,7 @@ func ekin_koy(e: Dictionary, merkez: Vector3, kap: Node3D = null):
 				var mk := model_koy(ad, merkez + p, sc, j * 1.37)
 				if kap and mk: mk.reparent(kap)
 		return
-	var mi := MeshInstance3D.new(); mi.mesh = ekin_mesh(tip, as_); mi.position = merkez
+	var mi := MeshInstance3D.new(); mi.mesh = ekin_mesh(tip, as_); mi.position = merkez; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # alçak ekinin gölgesi görünmez, çizim çağrısı kazanılır
 	if kap: kap.add_child(mi)
 	else: add_child(mi)
 
@@ -692,7 +692,10 @@ func insan_yap(ad: String) -> Dictionary:
 	var bL = uzuv.call("bacak", -0.022, 0.112, gr); var bR = uzuv.call("bacak", 0.022, 0.112, gr)
 	var kL = uzuv.call("kol", -0.056, 0.126, ust); var kR = uzuv.call("kol", 0.056, 0.126, ust)
 	kL.rotation.z = -0.1; kR.rotation.z = 0.1
-	for m in gr.find_children("*", "MeshInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# gölgeyi yalnız gövde düşürür: kol/bacak gölgesi küçücük ama her köylüde 4 çizim çağrısı daha ekliyordu (iki gölge bölmesiyle 8)
+	for m in gr.find_children("*", "MeshInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for m in gv.find_children("*", "MeshInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if gv is MeshInstance3D: (gv as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return {"gr": gr, "bL": bL, "bR": bR, "kL": kL, "kR": kR, "ust": ust}
 
 func koylu_koy(serit: Dictionary, n: int):
@@ -5551,7 +5554,55 @@ func _tik_olc():
 	_atcilik_var = bina_var("atcilik"); _benzinlik_var = bina_var("benzinlik")
 	_perf_t["T_binavar"] = float(_perf_t.get("T_binavar", 0)) + (Time.get_ticks_usec() - t2)
 	_isik_say = 1.0; _halk_say += 1
+func _sahne_dok():
+	var say := {}
+	for c in get_children():
+		var ad: String = c.get_class()
+		if c is Node3D:
+			var n: int = c.find_children("*", "MeshInstance3D", true, false).size() + (1 if c is MeshInstance3D else 0)
+			var key := ad + ":" + str(c.name).left(10).rstrip("0123456789@")
+			if bina_dugum_kok_mu(c): key = "BINA"
+			var e: Array = say.get(key, [0, 0]); e[0] += 1; e[1] += n; say[key] = e
+	var l: Array = say.keys(); l.sort_custom(func(x, y): return say[x][1] > say[y][1])
+	for k in l.slice(0, 15): print("DOK ", k, " ", say[k])
+	var mc := func(arr: Array) -> int:
+		var n := 0
+		for x in arr:
+			var g = x.gr if x is Dictionary and x.has("gr") else (x.d if x is Dictionary and x.has("d") else x)
+			if g is Node: n += g.find_children("*", "MeshInstance3D", true, false).size()
+		return n
+	print("DOK2 koylu ", mc.call(koyluler), " tarlaci ", mc.call(tarlacilar), " hayvan ", mc.call(hayvanlar), " cocuk ", mc.call(cocuklar), " ahirat ", mc.call(ahir_atlari), " parktr ", mc.call(park_tr.values()), " tarla_kap ", mc.call(tarla_kap.values()))
+var _bina_koklar := {}
+func bina_dugum_kok_mu(c: Node) -> bool:
+	if _bina_koklar.is_empty():
+		for d in bina_dugum.values(): _bina_koklar[d.kok] = true
+	return _bina_koklar.has(c)
 func _tik_ic():
+	if "--dok" in OS.get_cmdline_user_args() and _halk_say == 4: _sahne_dok()
+	for a_ in OS.get_cmdline_user_args():
+		if a_.begins_with("--gizle="):
+			var g := a_.substr(8)
+			if g == "hayvan": for h in hayvanlar: h.d.visible = false
+			if g == "golge": gunes.shadow_enabled = false
+			var kapat := func(l: Array):
+				for x in l:
+					var n = x.gr if x is Dictionary and x.has("gr") else (x.d if x is Dictionary and x.has("d") else x)
+					if n is Node:
+						for m in n.find_children("*", "GeometryInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if g == "hayvangolge": kapat.call(hayvanlar)
+			if g == "insangolge": kapat.call(koyluler); kapat.call(tarlacilar)
+			if g == "ormangolge" and orman_kok: kapat.call([orman_kok])
+			if g == "binadisigolge" or g == "binagolge":
+				var bk := {}
+				for d in bina_dugum.values(): bk[d.kok] = true
+				for c in get_children():
+					if c is Node3D and (bk.has(c) == (g == "binagolge")):
+						for m in c.find_children("*", "GeometryInstance3D", true, false): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if g == "bina": for d in bina_dugum.values(): d.kok.visible = false
+			if g == "ekin": for d in tarla_kap.values(): d.visible = false
+			if g == "insan":
+				for k in koyluler: k.gr.visible = false
+				for k in tarlacilar: k.gr.visible = false
 	if "--perftik" in OS.get_cmdline_user_args(): _tik_olc(); return
 	if true:
 		gun_isigi(); _isik_say = 1.0; saat_guncelle()
@@ -5620,8 +5671,8 @@ func _process_devam(dt: float):
 		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); var t4 := Time.get_ticks_usec()
 		for x in [["koylu", t1 - t0], ["tarla", t2 - t1], ["diger", t3 - t2], ["cocukev", t4 - t3]]: _perf_t[x[0]] = float(_perf_t.get(x[0], 0)) + x[1]
 		_perf_n += 1
-		if _perf_n % 300 == 0:
-			var s := "PERF kare %d proc %.2fms fps %d cagri %d | " % [_perf_n, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_FPS), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
+		if _perf_n % (30 if DisplayServer.get_name() != "headless" else 300) == 0:
+			var s := "PERF kare %d proc %.2fms fps %d cagri %d nesne %d ucgen %d dugum %d | " % [_perf_n, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_FPS), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)]
 			var ks: Array = _perf_t.keys(); ks.sort_custom(func(x, y): return _perf_t[x] > _perf_t[y])
 			for kk in ks.slice(0, 14): s += "%s %.0f " % [kk, _perf_t[kk] / 10.0 if str(kk).begins_with("T_") else _perf_t[kk] / 300.0]
 			print(s); _perf_t = {}
