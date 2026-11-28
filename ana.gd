@@ -1622,6 +1622,51 @@ func parca_kur(k: Vector2i):
 	for gk in gruplar:
 		var st: SurfaceTool = gruplar[gk]; st.commit(am); am.surface_set_material(am.get_surface_count() - 1, mats[gk])
 	var pm := MeshInstance3D.new(); pm.mesh = am; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON; add_child(pm); parca_mi[k] = pm
+# ekinler de parça başına malzemeye göre birleştirilir (her tarla görseli birkaç malzeme); aşama değişince yalnız o parça yeniden kurulur
+var ekin_p := {}        # Vector2i -> {id: true}
+var ekin_p_kirli := {}
+var ekin_p_mi := {}
+var ekin_id_p := {}
+func ekin_kirli(id: int, b):
+	if b != null:
+		var k := Vector2i(int(b["x"]) >> 3, int(b["z"]) >> 3)
+		ekin_id_p[id] = k
+		if not ekin_p.has(k): ekin_p[k] = {}
+		ekin_p[k][id] = true
+	var k2 = ekin_id_p.get(id)
+	if k2 == null: return
+	if b == null: ekin_p[k2].erase(id); ekin_id_p.erase(id)
+	ekin_p_kirli[k2] = true
+func ekin_parca_guncelle():
+	if ekin_p_kirli.is_empty() or _toplu_kapali: return
+	var t0 := Time.get_ticks_msec()
+	for k in ekin_p_kirli.keys():
+		ekin_p_kirli.erase(k); ekin_parca_kur(k)
+		if Time.get_ticks_msec() - t0 > 4: break
+func ekin_parca_kur(k: Vector2i):
+	if ekin_p_mi.has(k) and is_instance_valid(ekin_p_mi[k]): ekin_p_mi[k].queue_free()
+	ekin_p_mi.erase(k)
+	var gruplar := {}; var mats := {}
+	for id in ekin_p.get(k, {}):
+		var kap = tarla_kap.get(id)
+		if kap == null or not is_instance_valid(kap): continue
+		for m in kap.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = m; var me: Mesh = mi.mesh
+			if me == null: continue
+			mi.visible = false
+			var tr: Transform3D = mi.global_transform if mi.is_inside_tree() else kap.transform * mi.transform
+			for i in me.get_surface_count():
+				var mt: Material = mi.get_surface_override_material(i)
+				if mt == null: mt = mi.material_override
+				if mt == null: mt = me.surface_get_material(i)
+				var gk := "%d_%d" % [mt.get_instance_id() if mt else 0, me.surface_get_format(i)]
+				if not gruplar.has(gk): gruplar[gk] = SurfaceTool.new(); mats[gk] = mt
+				(gruplar[gk] as SurfaceTool).append_from(me, i, tr)
+	if gruplar.is_empty(): return
+	var am := ArrayMesh.new()
+	for gk in gruplar:
+		(gruplar[gk] as SurfaceTool).commit(am); am.surface_set_material(am.get_surface_count() - 1, mats[gk])
+	var pm := MeshInstance3D.new(); pm.mesh = am; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(pm); ekin_p_mi[k] = pm
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -2610,7 +2655,7 @@ func bina_kaldir_dunya(b: Dictionary):
 	parca_cikar(id)
 	for h in hayvanlar.duplicate():
 		if int(h.get("bid", 0)) == id: h.d.queue_free(); hayvanlar.erase(h)
-	if tarla_kap.has(id): tarla_kap[id].queue_free(); tarla_kap.erase(id); tarla_as.erase(id)
+	if tarla_kap.has(id): tarla_kap[id].queue_free(); tarla_kap.erase(id); tarla_as.erase(id); ekin_kirli(id, null)
 	for k in tarlacilar.duplicate():
 		if k.get("b") == b: k.gr.queue_free(); tarlacilar.erase(k)
 	for o in makineler.duplicate():
@@ -2682,7 +2727,7 @@ func ekin_yenile(b: Dictionary):
 	if tarla_as.get(id, -9) == as_ and tarla_kap.has(id): return
 	tarla_as[id] = as_
 	if tarla_kap.has(id): tarla_kap[id].queue_free()
-	var kap := Node3D.new(); add_child(kap); tarla_kap[id] = kap
+	var kap := Node3D.new(); add_child(kap); tarla_kap[id] = kap; ekin_kirli(id, b)
 	if as_ >= 0:
 		var boy: int = BOY.get("tarla", 1)
 		var e: Dictionary = (b["ekin"] as Dictionary).duplicate(); e["bas"] = 0; e["bit"] = 1
@@ -5747,7 +5792,7 @@ func _process_devam(dt: float):
 	if _perf:
 		var t0 := Time.get_ticks_usec()
 		koylu_adim(dt); var t1 := Time.get_ticks_usec(); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); var t2 := Time.get_ticks_usec()
-		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle(); var t4 := Time.get_ticks_usec()
+		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle(); ekin_parca_guncelle(); var t4 := Time.get_ticks_usec()
 		for x in [["koylu", t1 - t0], ["tarla", t2 - t1], ["diger", t3 - t2], ["cocukev", t4 - t3]]: _perf_t[x[0]] = float(_perf_t.get(x[0], 0)) + x[1]
 		_perf_n += 1
 		if _perf_n % (30 if DisplayServer.get_name() != "headless" else 300) == 0:
@@ -5756,7 +5801,7 @@ func _process_devam(dt: float):
 			for kk in ks.slice(0, 14): s += "%s %.0f " % [kk, _perf_t[kk] / 10.0 if str(kk).begins_with("T_") else _perf_t[kk] / 300.0]
 			print(s); _perf_t = {}
 	else:
-		koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle()
+		koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle(); ekin_parca_guncelle()
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
