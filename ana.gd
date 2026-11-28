@@ -1194,8 +1194,15 @@ func imam_adim(dt: float):
 			gr.rotation.y = atan2(mm.x - yer.x, mm.z - yer.z); gr.position.y = -0.08; imam.bL.rotation.x = -1.4; imam.bR.rotation.x = -1.4
 			imam.kR.rotation.x = -1.0 if sin(t * 1.7) > 0.5 else -0.3
 	elif tur == "cenaze":
-		var yer: Vector3 = _etk["yer"] + Vector3(0, 0, 0.18)
-		if git.call(yer, 0.4): gr.rotation.y = 0.0; imam.kL.rotation.x = -1.2; imam.kR.rotation.x = -1.2
+		var g := cenaze_gecen(); var as_ := cenaze_asama(g); var yer: Vector3; var bak = null
+		if as_ == "namaz":
+			var yon: float = int(_cami_b.get("rot", 0)) * PI / 2 if _cami_b != null else 0.0
+			yer = (_etk["yer"] as Vector3) - Vector3(sin(yon), 0, cos(yon)) * 0.25; bak = yon + PI
+		elif as_ == "yuru": yer = rota_nokta(cenaze_rota(), cenaze_yuru_s(g) + 0.4)[0]
+		else: yer = cenaze_rota().kabir + Vector3(0, 0, -0.42); bak = 0.0
+		if git.call(yer, 0.5):
+			if bak != null: gr.rotation.y = bak
+			imam.kL.rotation.x = -0.85 if as_ == "namaz" else -1.2; imam.kR.rotation.x = imam.kL.rotation.x
 	else:
 		# köyü dolaşır, köylülerle sohbet eder
 		var s2 = imam.sohbet
@@ -1866,7 +1873,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt)
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
@@ -4735,7 +4742,7 @@ func etkinlik() -> Dictionary:
 	var c = kayit_v.get("cenaze")
 	if c is Dictionary and int(c["gun"]) == gun_no() and h >= CENAZE_BAS_S and h < CENAZE_BAS_S + CENAZE_SURE_S and bina_var("mezarlik"):
 		for b in kayit_v["b"]:
-			if b["tip"] == "mezarlik" and b.get("insa") == null: return {"tur": "cenaze", "yer": bina_merkez(b), "f": (h - CENAZE_BAS_S) / CENAZE_SURE_S}
+			if b["tip"] == "mezarlik" and b.get("insa") == null: return {"tur": "cenaze", "yer": cenaze_musalla(b), "mez": b, "f": (h - CENAZE_BAS_S) / CENAZE_SURE_S}
 	var o = kayit_v.get("ozel")
 	if o is Dictionary and int(o["gun"]) == gun_no() and h >= OZEL_BAS_S and h < OZEL_BAS_S + OZEL_SURE_S:
 		var yer := Vector3(hedef.x, 0, hedef.z)
@@ -4814,19 +4821,22 @@ func etkinlik_adim():
 	if e.is_empty() != _etk.is_empty() or (not e.is_empty() and e["tur"] != _etk.get("tur")):
 		if _etk_kok: _etk_kok.queue_free(); _etk_kok = null
 		for k in koyluler:
-			k.erase("etkH"); k.erase("etkGiz"); k.erase("etkKapi"); k.erase("etkBak"); k.erase("etkRy"); k.erase("etkVar"); k.erase("hayat")
+			k.erase("etkH"); k.erase("etkGiz"); k.erase("etkKapi"); k.erase("etkBak"); k.erase("etkRy"); k.erase("etkVar"); k.erase("hayat"); k.erase("czH")
 			if k.has("sepetN"): k.sepetN.visible = false
 			k.ust.rotation.x = 0; k.gr.visible = true; k.gr.position.y = 0
 			k.bL.rotation.x = 0; k.bR.rotation.x = 0
 		if not e.is_empty():
 			_etk_kok = Node3D.new(); add_child(_etk_kok); _etk_kok.position = e["yer"]
 			if e["tur"] == "cenaze":
-				var t := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.12, 0.07, 0.3); t.mesh = bm; t.position.y = 0.06
-				var mt := StandardMaterial3D.new(); mt.albedo_color = Color.html("#2f5a35"); t.material_override = mt; _etk_kok.add_child(t)  # yeşil örtülü tabut
+				_cz_bas = Time.get_ticks_msec() / 1000.0 - float(e["f"]) * 195.0; _cz_rota = {}
+				var tb := Node3D.new(); _etk_kok.add_child(tb); tb.name = "tabut"  # web tabut: ahşap sandık, yeşil örtü, sarı yazılı şerit
+				for q in [[Vector3(0.1, 0.06, 0.32), "#5b3a22", 0.03], [Vector3(0.11, 0.035, 0.33), "#1f6b3a", 0.075], [Vector3(0.112, 0.012, 0.06), "#e6c03a", 0.08]]:
+					var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = q[0]; mi.mesh = bm; mi.material_override = _smt(q[1]); mi.position.y = q[2]; tb.add_child(mi)
+
 			if e["tur"] in ["namaz", "uyku", "piknik", "ates", "bayram"]: gunluk_etkinlik_kur(e)
 			var kat: Array = koyluler.filter(func(k): return k.get("insaB") == null)
 			kat.sort_custom(func(a, b): return (a.gr.position - e["yer"]).length_squared() < (b.gr.position - e["yer"]).length_squared())
-			kat = kat.slice(0, 18)
+			kat = kat.slice(0, 18 if e["tur"] != "cenaze" else 24)
 			if e["tur"] in ["namaz", "uyku", "piknik", "ates", "bayram"]: kat = []
 			for i in kat.size():
 				var k: Dictionary = kat[i]; oduncu_birak(k)
@@ -4841,7 +4851,7 @@ func etkinlik_adim():
 	if not e.is_empty() and "--etktest" in OS.get_cmdline_user_args():
 		hedef = e["yer"] + Vector3(0.3, 0, 0.3); kamera_guncelle()
 		if _halk_say % 10 == 0: print("ETK ", e["tur"], " havada ", koyluler.filter(func(k): return k.gr.position.y > 0.05).size(), " gorunen ", koyluler.filter(func(k): return k.gr.visible).size(), "/", koyluler.size(), " varan ", koyluler.filter(func(k): return k.has("etkH") and (k.gr.position - k.etkH).length() < 0.1).size())
-	if not e.is_empty() and ("--cenazetest" in OS.get_cmdline_user_args() or "--ugurlamatest" in OS.get_cmdline_user_args()): hedef = e["yer"] + Vector3(0.8, 0, 0); kamera_guncelle()
+	if not e.is_empty() and ("--ugurlamatest" in OS.get_cmdline_user_args()): hedef = e["yer"] + Vector3(0.8, 0, 0); kamera_guncelle()
 # --- web kiyafetGiy/kiyafetCikar: düğünde gelin gelinlik, damat damatlık giyer (gövde, kol, bacak modelleri değişir); bitince eski kıyafet geri gelir
 func _uzuv_degis(ata: Node3D, yeni: Node3D, eskiler: Array):
 	var eski := ata.get_child(0); ata.remove_child(eski); eskiler.append(eski)
@@ -5022,8 +5032,96 @@ func gunluk_koylu(k: Dictionary, dt: float) -> bool:
 		if i % 4 == 1: k.ust.rotation.x = 0.55 + sin(t * 2.0 + i) * 0.1; k.kR.rotation.x = -1.2  # genç olan büyüğün elini öper
 		else: k.ust.rotation.x = 0.0; k.kR.rotation.x = -0.8 + sin(t * 6.0 + i) * 0.15
 	return true
+# --- web cenaze: musallada cenaze namazı (cami önünde; cami modeline dokunulmaz), tabut omuzlarda yollardan mezarlığa taşınır, defin, dua
+var _cz_bas := 0.0
+var _cz_rota := {}
+func cenaze_gecen() -> float:
+	# test ve ileri sarılmış saatte gerçek zamanla ilerler; normalde oyun saatinden (sn)
+	if saat_arg >= 0: return Time.get_ticks_msec() / 1000.0 - _cz_bas
+	return (oyun_saati() - CENAZE_BAS_S) * 120.0
+func cenaze_asama(g: float) -> String: return "namaz" if g < 55 else ("yuru" if g < 105 else ("defin" if g < 140 else "dua"))
+func cenaze_musalla(mez: Dictionary) -> Vector3:
+	if _cami_b != null:
+		var kp := kapi_poz(_cami_b); var aa: float = int(_cami_b.get("rot", 0)) * PI / 2
+		return kp + Vector3(sin(aa), 0, cos(aa)) * 0.55
+	var kp2 := kapi_poz(mez); var a2: float = int(mez.get("rot", 0)) * PI / 2
+	return kp2 + Vector3(sin(a2), 0, cos(a2)) * 0.8
+func cenaze_kabir(mez: Dictionary) -> Vector3:
+	if MEZAR_YER.is_empty():
+		for z in 3:
+			for x in 4: MEZAR_YER.append(Vector2(-0.6 + x * 0.4, -0.5 + z * 0.42))
+	var n_top: int = (kayit_v.get("mezarlar", []) as Array).size(); var bol := n_top / MEZAR_YER.size(); var yer: Vector2 = MEZAR_YER[n_top % MEZAR_YER.size()]
+	var hedefb := mez
+	for b in kayit_v["b"]:
+		if b["tip"] == "mezarlik2" and int(b.get("ekNo", 0)) == bol and bol > 0: hedefb = b
+	var d = bina_dugum.get(int(hedefb["id"]))
+	if d == null or not is_instance_valid(d.kok): return bina_merkez(hedefb)
+	return (d.kok as Node3D).global_transform * Vector3(yer.x, 0, yer.y)
+func cenaze_rota() -> Dictionary:
+	if not _cz_rota.is_empty(): return _cz_rota
+	var mez: Dictionary = _etk["mez"]; var mus: Vector3 = _etk["yer"]; var kab := cenaze_kabir(mez); var kp := kapi_poz(mez)
+	var p: Array = [mus]
+	for q in yol_rota(mus, kp): p.append(Vector3(q.x, 0, q.z))
+	p.append(kp); p.append(kab)
+	var L := [0.0]
+	for j in range(1, p.size()): L.append(float(L[j - 1]) + (p[j] as Vector3).distance_to(p[j - 1]))
+	_cz_rota = {"p": p, "L": L, "top": L[L.size() - 1], "kabir": kab}
+	return _cz_rota
+func rota_nokta(R: Dictionary, s: float) -> Array:
+	s = clamp(s, 0.0, float(R.top)); var p: Array = R.p; var L: Array = R.L; var j := 1
+	while j < p.size() - 1 and float(L[j]) < s: j += 1
+	var u: float = float(L[j]) - float(L[j - 1]); var f: float = (s - float(L[j - 1])) / u if u > 1e-6 else 0.0
+	var d: Vector3 = (p[j] as Vector3) - (p[j - 1] as Vector3); d.y = 0
+	if d.length_squared() < 1e-8: d = Vector3(0, 0, 1)
+	return [(p[j - 1] as Vector3).lerp(p[j], f), d.normalized()]
+func cenaze_yuru_s(g: float) -> float: return smoothstep(0.0, 1.0, (g - 55.0) / 50.0) * float(cenaze_rota().top)
+# her karede: tabutun yeri ve köylülerin hedefi
+func cenaze_adim(dt: float):
+	if _etk.get("tur", "") != "cenaze" or not is_instance_valid(_etk_kok): return
+	var tb: Node3D = _etk_kok.get_node_or_null("tabut"); if tb == null: return
+	var g := cenaze_gecen(); var as_ := cenaze_asama(g); var mus: Vector3 = _etk["yer"]; var R := cenaze_rota(); var kab: Vector3 = R.kabir
+	tb.visible = as_ != "dua"
+	if as_ == "namaz": tb.global_position = mus + Vector3(0, 0.12, 0); tb.rotation.y = 0.0
+	elif as_ == "yuru":
+		var n := rota_nokta(R, cenaze_yuru_s(g)); tb.global_position = (n[0] as Vector3) + Vector3(0, 0.3, 0)
+		tb.rotation.y = lerp_angle(tb.rotation.y, atan2(n[1].x, n[1].z), 0.15)
+	elif as_ == "defin": var f: float = min(1.0, (g - 105.0) / 30.0); tb.global_position = kab + Vector3(0, 0.12 - f * 0.2, 0)
+	var n_ := koyluler.filter(func(k): return k.has("etkH")).size()
+	for k in koyluler:
+		if not k.has("etkH"): continue
+		var i: int = k.etkI; var h := {}
+		if as_ == "namaz":
+			var yon: float = int(_cami_b.get("rot", 0)) * PI / 2 if _cami_b != null else 0.0; var sira := i / 5; var yan := (i % 5) - 2; var fx := sin(yon); var fz := cos(yon)
+			h = {"p": mus + Vector3(fx * (0.45 + sira * 0.28) + fz * yan * 0.2, 0, fz * (0.45 + sira * 0.28) - fx * yan * 0.2), "bak": atan2(-fx, -fz), "poz": "kiyam"}
+		elif as_ == "yuru":
+			var s0 := cenaze_yuru_s(g); var hz: float = max(0.6, 1.7 * float(R.top) / 50.0)
+			if i < 4:
+				var o: Array = [[0.12, 0.08], [-0.12, 0.08], [0.12, -0.08], [-0.12, -0.08]][i]; var nn := rota_nokta(R, s0 + o[0]); var yanv := Vector3(-nn[1].z, 0, nn[1].x)
+				h = {"p": (nn[0] as Vector3) + yanv * o[1], "tasi": true, "hiz": hz}
+			else:
+				var geri := 0.45 + ((i - 4) / 3) * 0.25; var y2 := ((i - 4) % 3 - 1) * 0.14; var nn := rota_nokta(R, s0 - geri); var yanv := Vector3(-nn[1].z, 0, nn[1].x)
+				h = {"p": (nn[0] as Vector3) + yanv * y2, "hiz": hz}
+		else:
+			var aa: float = TAU * i / max(1, n_); var r := 0.42 + (i % 2) * 0.18
+			h = {"p": kab + Vector3(cos(aa) * r, 0, sin(aa) * r), "bak": atan2(-cos(aa), -sin(aa)), "poz": "dua"}
+		k["etkH"] = h.p; k["czH"] = h
+	if "--cenazetest" in OS.get_cmdline_user_args():
+		hedef = tb.global_position; kamera_guncelle()
+		if Engine.get_process_frames() % 60 == 0: print("CZ ", as_, " g ", int(g), " tabut ", tb.global_position, " vis ", tb.visible, " mus ", mus, " cami ", _cami_b != null, " varan ", koyluler.filter(func(k): return k.has("czH") and (k.gr.position - k.czH.p).length() < 0.1).size(), "/", n_)
+func cenaze_koylu(k: Dictionary, dt: float) -> bool:
+	var h: Dictionary = k.get("czH", {}); if h.is_empty(): return true
+	var hz: float = k.hiz; k.hiz = (float(h.get("hiz", 0.6)) * 0.35) if h.has("hiz") else 0.4
+	var vardi := koylu_yuru(k, h.p, dt); k.hiz = hz
+	if h.get("tasi", false): k.kL.rotation.x = -2.7; k.kR.rotation.x = -2.7; k.ust.rotation.x = 0.0; return true  # tabutu omuzda tutar
+	if not vardi: k.ust.rotation.x = 0.0; return true
+	if h.has("bak"): k.gr.rotation.y = lerp_angle(k.gr.rotation.y, float(h.bak), dt * 6)
+	k.bL.rotation.x = 0.0; k.bR.rotation.x = 0.0
+	if h.get("poz") == "kiyam": k.ust.rotation.x = 0.0; k.kL.rotation.x = -0.85; k.kR.rotation.x = -0.85
+	else: k.ust.rotation.x = lerp(k.ust.rotation.x, 0.25, dt * 3); k.kL.rotation.x = -1.1; k.kR.rotation.x = -1.1  # dua
+	return true
 func etkinlik_koylu(k: Dictionary, dt: float) -> bool:
 	if _etk.is_empty() or not k.has("etkH"): return false
+	if _etk["tur"] == "cenaze": return cenaze_koylu(k, dt)
 	if _etk["tur"] in ["namaz", "uyku", "piknik", "ates", "bayram"]: return gunluk_koylu(k, dt)
 	var hz: float = k.hiz; k.hiz = 0.4
 	var vardi := koylu_yuru(k, k.etkH, dt); k.hiz = hz
