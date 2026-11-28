@@ -959,6 +959,7 @@ func is_adim(k: Dictionary, dt: float):
 			var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
 			k["isH"] = kapi_poz(evler[koyluler.find(k) % evler.size()]) if not evler.is_empty() else k.gr.position
 			k["isD"] = "eve"; k["bekle"] = randf_range(2, 5)
+			if randf() < (0.9 if "--hayattest" in OS.get_cmdline_user_args() else 0.2) and hayat_sec(k): k["isD"] = ""
 	elif k.bekle <= 0: k["isD"] = ""
 	else:
 		for u in [k.bL, k.bR, k.kL, k.kR]: u.rotation.x = lerp(u.rotation.x, 0.0, dt * 6)
@@ -1390,6 +1391,166 @@ func kahve_hamam_koylu(k: Dictionary, dt: float) -> bool:
 	if j % 4 == 0: k.kR.rotation.x = -1.9 if sin(f) > 0.85 else -0.9; k.kL.rotation.x = -0.7  # çay yudumluyor
 	else: k.kR.rotation.x = -0.9 + max(0.0, sin(f * 3)) * 0.35; k.kL.rotation.x = -0.8  # tavla/okey
 	return true
+# --- web evHayat/evHayatSec: evlerin bir kısmında kapı önünde dolaşan köpek, teraslı evlerde güvercinler; sahibi ara sıra köpeğini sever, terasa çıkıp güvercinlere yem atar. Kameraya yakın evlerde canlandırılır (en çok 16 ev)
+const HAL_TEZ := [[-0.75, -0.6], [0.0, -0.6], [0.75, -0.6], [-0.75, 0.45], [0.75, 0.45]]
+var ev_hayat := {}   # bina id -> {kopek, guv[]}
+func kopek_yap() -> Dictionary:
+	var g := Node3D.new(); add_child(g)
+	var kut := func(ata: Node3D, s: Vector3, h: String, p: Vector3) -> void:
+		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = s; mi.mesh = bm; mi.material_override = _smt(h); mi.position = p; ata.add_child(mi)
+	kut.call(g, Vector3(0.06, 0.06, 0.14), "#8a5a32", Vector3(0, 0.075, 0)); kut.call(g, Vector3(0.055, 0.05, 0.06), "#8a5a32", Vector3(0, 0.115, 0.085))
+	kut.call(g, Vector3(0.03, 0.025, 0.035), "#6a4226", Vector3(0, 0.105, 0.125)); kut.call(g, Vector3(0.012, 0.012, 0.01), "#1a1410", Vector3(0, 0.112, 0.143))
+	for x in [-0.022, 0.022]: kut.call(g, Vector3(0.012, 0.03, 0.01), "#5a3820", Vector3(x, 0.145, 0.075))
+	var ayak := []
+	for xz in [[-0.022, 0.05], [0.022, 0.05], [-0.022, -0.05], [0.022, -0.05]]:
+		var ay := Node3D.new(); ay.position = Vector3(xz[0], 0.05, xz[1]); g.add_child(ay); kut.call(ay, Vector3(0.016, 0.05, 0.016), "#7a4e2a", Vector3(0, -0.025, 0)); ayak.append(ay)
+	var ku := Node3D.new(); ku.position = Vector3(0, 0.1, -0.07); ku.rotation.x = 0.6; g.add_child(ku); kut.call(ku, Vector3(0.01, 0.01, 0.06), "#8a5a32", Vector3(0, 0, -0.03))
+	g.scale = Vector3.ONE * 1.15
+	return {"gr": g, "ayak": ayak, "kuyruk": ku, "hedef": Vector3.ZERO, "bekle": 0.0, "faz": 0.0}
+func guvercin_yap() -> Dictionary:
+	var g := Node3D.new(); add_child(g)
+	var p := func(ata: Node3D, pm: PrimitiveMesh, h: String, pos: Vector3, sc := Vector3.ONE) -> void:
+		var mi := MeshInstance3D.new(); mi.mesh = pm; mi.material_override = _smt(h); mi.position = pos; mi.scale = sc; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ata.add_child(mi)
+	var gv := SphereMesh.new(); gv.radius = 0.022; gv.height = 0.044; gv.radial_segments = 6; gv.rings = 3; p.call(g, gv, "#e8e6e0", Vector3(0, 0.022, 0), Vector3(1, 0.8, 1.4))
+	var bs := SphereMesh.new(); bs.radius = 0.013; bs.height = 0.026; bs.radial_segments = 6; bs.rings = 3; p.call(g, bs, "#9aa0a8", Vector3(0, 0.042, 0.026))
+	var ga := BoxMesh.new(); ga.size = Vector3(0.008, 0.008, 0.012); p.call(g, ga, "#d9a33a", Vector3(0, 0.042, 0.04))
+	var kn := []
+	for sx in [-1.0, 1.0]:
+		var k := Node3D.new(); k.position = Vector3(sx * 0.012, 0.03, 0); g.add_child(k)
+		var kb := BoxMesh.new(); kb.size = Vector3(0.05, 0.004, 0.026); p.call(k, kb, "#d6d8dc", Vector3(sx * 0.025, 0, 0)); kn.append(k)
+	return {"gr": g, "kL": kn[0], "kR": kn[1]}
+var _ev_hayat_t := 0.0
+func ev_hayat_adim(dt: float):
+	var t := simdi_ms() / 1000.0; var gece: bool = _etk.get("tur", "") == "uyku"
+	_ev_hayat_t -= dt
+	if _ev_hayat_t <= 0:
+		_ev_hayat_t = 1.0
+		var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null and (int(q["id"]) % 2 == 0 or q["tip"] == "teras"))
+		var kam := Vector3(hedef.x, 0, hedef.z)
+		evler.sort_custom(func(x, y): return bina_merkez(x).distance_squared_to(kam) < bina_merkez(y).distance_squared_to(kam))
+		var yakin := {}
+		for b in evler.slice(0, 16):
+			if bina_merkez(b).distance_to(kam) < 16: yakin[int(b["id"])] = b
+		for id in ev_hayat.keys():
+			if not yakin.has(id):
+				var o: Dictionary = ev_hayat[id]
+				if not o.kopek.is_empty(): o.kopek.gr.queue_free()
+				for g in o.guv: g.gr.queue_free()
+				ev_hayat.erase(id)
+		for id in yakin:
+			if ev_hayat.has(id): continue
+			var b: Dictionary = yakin[id]; var o := {"b": b, "kopek": {}, "guv": []}
+			if int(b["id"]) % 2 == 0:
+				o.kopek = kopek_yap(); o.kopek.gr.position = kapi_poz(b); o.kopek.hedef = o.kopek.gr.position
+			if b["tip"] == "teras":
+				for k in 6: var g := guvercin_yap(); g["faz"] = k * 1.1; g["ucuyor"] = k < 3; o.guv.append(g)
+			ev_hayat[id] = o
+	for id in ev_hayat:
+		var o: Dictionary = ev_hayat[id]; var b: Dictionary = o.b; var kp := kapi_poz(b); var m := bina_merkez(b); var aa: float = int(b.get("rot", 0)) * PI / 2
+		if not o.kopek.is_empty():
+			var kk: Dictionary = o.kopek; var gr: Node3D = kk.gr; gr.visible = not gece
+			var sev = null
+			for q in koyluler:
+				if q.get("hayat") is Dictionary and q.hayat.get("tur") == "kopek" and int(q.hayat.get("id", -1)) == id and q.hayat.get("vardi", false): sev = q; break
+			if sev != null:
+				gr.rotation.y = atan2(sev.gr.position.x - gr.position.x, sev.gr.position.z - gr.position.z)
+				for x in kk.ayak: x.rotation.x = 0
+				kk.kuyruk.rotation.y = sin(t * 18) * 0.7
+			else:
+				var d: Vector3 = kk.hedef - gr.position; d.y = 0
+				if d.length() > 0.03:
+					gr.position += d.normalized() * min(d.length(), dt * 0.45); gr.rotation.y = atan2(d.x, d.z); kk.faz += dt * 16
+					for j in 4: kk.ayak[j].rotation.x = sin(kk.faz + (PI if j % 2 else 0.0) + (PI if j > 1 else 0.0)) * 0.6
+				else:
+					kk.bekle -= dt
+					for x in kk.ayak: x.rotation.x *= 0.8
+					if kk.bekle <= 0: kk.bekle = randf_range(2, 6); kk.hedef = kp + Vector3(randf_range(-0.55, 0.55), 0, randf_range(-0.55, 0.55))
+				kk.kuyruk.rotation.y = sin(t * 8) * 0.4
+		if not o.guv.is_empty():
+			var bes = null
+			for q in koyluler:
+				if q.get("hayat") is Dictionary and q.hayat.get("tur") == "guv" and int(q.hayat.get("id", -1)) == id and q.hayat.get("terasta", false): bes = q; break
+			for k in o.guv.size():
+				var g: Dictionary = o.guv[k]; var gn: Node3D = g.gr; gn.visible = not gece
+				if g.ucuyor and bes == null:
+					var tt := t * 0.9 + float(g.faz); var r: float = 0.7 + (k % 2) * 0.25
+					gn.position = Vector3(m.x + cos(tt) * r, 1.25 + sin(tt * 2) * 0.12, m.z + sin(tt) * r); gn.rotation = Vector3(0, -tt, 0.3)
+					var f := sin(t * 22 + k) * 0.8; g.kL.rotation.z = f; g.kR.rotation.z = -f
+				else:
+					var lx: float = (0.05 + cos(k * 1.3) * 0.12) if bes != null else (-0.28 + k * 0.1); var lz: float = (0.05 + sin(k * 1.3) * 0.12) if bes != null else 0.27
+					var wx: float = m.x + cos(aa) * lx + sin(aa) * lz; var wz: float = m.z - sin(aa) * lx + cos(aa) * lz
+					gn.position = Vector3(wx, 0.8 if bes != null else 0.89, wz)
+					gn.rotation = Vector3(0.5 if (bes != null and sin(t * 6 + k) > 0.3) else 0.0, atan2(bes.gr.position.x - wx, bes.gr.position.z - wz) if bes != null else aa + PI, 0)
+					g.kL.rotation.z = 0; g.kR.rotation.z = 0
+# boştaki köylü ara sıra: kendi evinin köpeğini sever, terasta güvercin besler ya da haldan sepetle alışveriş yapar
+var _sepet_m: Mesh
+var _hs_say := 0
+func hayat_sec(k: Dictionary) -> bool:
+	_hs_say += 1
+	var ki := koyluler.find(k)
+	if k.get("yasli", false) and randf() < 0.5: return false
+	var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
+	if randf() < 0.5 and not evler.is_empty():
+		var ev: Dictionary = evler[ki % evler.size()]; var o = ev_hayat.get(int(ev["id"]))
+		if o != null:
+			var mesgul := false
+			for q in koyluler: if q.get("hayat") is Dictionary and int(q.hayat.get("id", -1)) == int(ev["id"]) and q.hayat.get("tur") == "guv": mesgul = true
+			if ev["tip"] == "teras" and not mesgul and randf() < 0.6: k["hayat"] = {"tur": "guv", "id": int(ev["id"]), "ev": ev, "bekle": randf_range(9, 14)}; return true
+			if not (o.kopek as Dictionary).is_empty(): k["hayat"] = {"tur": "kopek", "id": int(ev["id"]), "ev": ev, "bekle": randf_range(6, 10)}; return true
+		return false
+	var hal = null
+	for q in kayit_v["b"]:
+		if q["tip"] == "hal" and q.get("insa") == null and bina_merkez(q).distance_to(k.gr.position) < 18: hal = q; break
+	if hal == null: return false
+	var m := bina_merkez(hal); var aa: float = int(hal.get("rot", 0)) * PI / 2; var tz: Array = HAL_TEZ[randi() % HAL_TEZ.size()]
+	var lx: float = tz[0] + randf_range(-0.1, 0.1); var lz: float = tz[1] + 0.3
+	k["hayat"] = {"tur": "sepet", "h": Vector3(m.x + cos(aa) * lx + sin(aa) * lz, 0, m.z - sin(aa) * lx + cos(aa) * lz), "bak": aa + PI, "bekle": randf_range(5, 10)}
+	if "--sepettest" in OS.get_cmdline_user_args(): k.hayat.h = m + Vector3(randf_range(-1, 1), 0, 2.2); k.hayat.bekle = 999.0
+	return true
+func hayat_koylu(k: Dictionary, dt: float) -> bool:
+	if not k.get("hayat") is Dictionary: return false
+	var hy: Dictionary = k.hayat; var gr: Node3D = k.gr; var t := simdi_ms() / 1000.0
+	var bitir := func():
+		k.erase("hayat"); gr.position.y = 0; k.ust.rotation.x = 0; k.kL.rotation.x = 0; k.kR.rotation.x = 0
+		if k.has("sepetN"): k.sepetN.visible = false
+		insaat_birak(k)
+	if hy.tur == "sepet":
+		if not k.has("sepetN"):
+			if _sepet_m == null:
+				var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				var cm := CylinderMesh.new(); cm.top_radius = 0.035; cm.bottom_radius = 0.028; cm.height = 0.045; cm.radial_segments = 10
+				parca(st, cm, Transform3D(Basis(), Vector3(0, -0.02, 0)), Color.html("#c49b45"))
+				var s1 := SphereMesh.new(); s1.radius = 0.012; s1.height = 0.024; s1.radial_segments = 6; s1.rings = 3
+				parca(st, s1, Transform3D(Basis(), Vector3(0.01, 0.005, 0)), Color.html("#c4302b")); parca(st, s1, Transform3D(Basis(), Vector3(-0.012, 0.005, 0.01)), Color.html("#6a9a2c"))
+				_sepet_m = st.commit()
+			var sn := MeshInstance3D.new(); sn.mesh = _sepet_m; var mt := StandardMaterial3D.new(); mt.vertex_color_use_as_albedo = true; mt.roughness = 0.9; sn.material_override = mt
+			sn.position = Vector3(0, -0.13, 0.02); k.kL.add_child(sn); k["sepetN"] = sn
+		k.sepetN.visible = true
+		if not koylu_yuru(k, hy.h, dt): return true
+		gr.rotation.y = hy.bak; k.kR.rotation.x = -0.7 + sin(t * 3 + k.faz) * 0.4; k.bL.rotation.x = 0; k.bR.rotation.x = 0
+		if "--sepettest" in OS.get_cmdline_user_args():
+			hedef = gr.position; kamera_guncelle()
+			if _modal != null and is_instance_valid(_modal): _modal.queue_free(); _modal = null
+	elif hy.tur == "kopek":
+		var o = ev_hayat.get(int(hy.id))
+		if o == null or (o.kopek as Dictionary).is_empty(): bitir.call(); return true
+		var kp: Vector3 = o.kopek.gr.position
+		if not hy.get("vardi", false):
+			if koylu_yuru(k, kp + Vector3(0.16, 0, 0.08), dt): hy["vardi"] = true
+			return true
+		gr.rotation.y = atan2(kp.x - gr.position.x, kp.z - gr.position.z); k.ust.rotation.x = 0.7; k.kR.rotation.x = -0.8 + sin(t * 5) * 0.3; k.bL.rotation.x = 0; k.bR.rotation.x = 0
+	else:
+		var ev: Dictionary = hy.ev
+		if not hy.get("terasta", false):
+			if not koylu_yuru(k, kapi_poz(ev), dt): return true
+			var m := bina_merkez(ev); var aa: float = int(ev.get("rot", 0)) * PI / 2
+			gr.position = Vector3(m.x + sin(aa) * 0.05, 0.8, m.z + cos(aa) * 0.05); hy["terasta"] = true
+		gr.position.y = 0.8; k.kR.rotation.x = -1.0 + max(0.0, sin(t * 4)) * 0.6; gr.rotation.y += dt * 0.4; k.bL.rotation.x = 0; k.bR.rotation.x = 0
+	hy.bekle = float(hy.bekle) - dt
+	if hy.bekle <= 0:
+		if hy.tur == "guv": gr.position = kapi_poz(hy.ev)
+		bitir.call()
+	return true
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -1595,6 +1756,7 @@ func koylu_adim(dt: float):
 		if kahve_hamam_koylu(k, dt): continue
 		if meydan_koylu(k, dt): continue
 		var isb = k.get("isB")
+		if hayat_koylu(k, dt): continue
 		if isb != null and isb["tip"] == "oduncu": oduncu_adim(k, dt, isb); continue
 		if k.get("od") != null: oduncu_adim(k, dt); continue
 		if isb != null and isb["tip"] != "tarla": is_adim(k, dt); continue
@@ -1607,6 +1769,7 @@ func koylu_adim(dt: float):
 			continue
 		if fark.length() < 0.04:
 			var l: Array = _yol_komsu.get(k.karo, [])
+			if randf() < (0.5 if "--hayattest" in OS.get_cmdline_user_args() else 0.05) and hayat_sec(k): continue
 			if l.is_empty() or randf() < 0.08: k.bekle = randf_range(1, 4); continue
 			var j: int = l[randi() % l.size()]; k.karo = j
 			k.hedef = Vector3(j % WN + 0.5 - YARI + randf_range(-0.22, 0.22), 0, j / WN + 0.5 - YARI + randf_range(-0.22, 0.22))
@@ -4496,7 +4659,9 @@ func etkinlik_adim():
 	if e.is_empty() != _etk.is_empty() or (not e.is_empty() and e["tur"] != _etk.get("tur")):
 		if _etk_kok: _etk_kok.queue_free(); _etk_kok = null
 		for k in koyluler:
-			k.erase("etkH"); k.erase("etkGiz"); k.erase("etkKapi"); k.erase("etkBak"); k.erase("etkRy"); k.erase("etkVar"); k.ust.rotation.x = 0; k.gr.visible = true; k.gr.position.y = 0
+			k.erase("etkH"); k.erase("etkGiz"); k.erase("etkKapi"); k.erase("etkBak"); k.erase("etkRy"); k.erase("etkVar"); k.erase("hayat")
+			if k.has("sepetN"): k.sepetN.visible = false
+			k.ust.rotation.x = 0; k.gr.visible = true; k.gr.position.y = 0
 			k.bL.rotation.x = 0; k.bR.rotation.x = 0
 		if not e.is_empty():
 			_etk_kok = Node3D.new(); add_child(_etk_kok); _etk_kok.position = e["yer"]
@@ -5335,6 +5500,7 @@ func _process(dt):
 				elif b_["tip"] == "hayiryeri" and _hayir_b == null: _hayir_b = b_
 				elif b_["tip"] == "lojman" and _lojman_b == null: _lojman_b = b_
 			cocuk_ayarla(); kahve_hamam_sirasi(); meydan_sirasi()
+			if "--hayattest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("HAYAT sec ", _hs_say, " bos ", koyluler.filter(func(k): return k.get("isB") == null).size(), " ev ", ev_hayat.size(), " sepet ", koyluler.filter(func(k): return k.get("hayat") is Dictionary and k.hayat.tur == "sepet").size(), " kopek ", koyluler.filter(func(k): return k.get("hayat") is Dictionary and k.hayat.tur == "kopek" and k.hayat.get("vardi", false)).size(), " guv ", koyluler.filter(func(k): return k.get("hayat") is Dictionary and k.hayat.tur == "guv" and k.hayat.get("terasta", false)).size())
 			if "--kahvetest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("KAHVE sira ", _kahve_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("kahvede", false)).size(), " hamam ", _hamam_sira.size(), " icerde ", koyluler.filter(func(k): return k.get("hamamda", false) and not k.gr.visible).size())
 			if "--cocuktest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("COCUK ", cocuklar.size(), " kosan ", cocuklar.filter(func(c): return c.get("kos", false)).size(), " gorunen ", cocuklar.filter(func(c): return c.gr.visible).size(), " meydan ", _meydan_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("meydanda", false)).size(), " yaslar ", (kayit_v.get("nufus", []) as Array).map(func(q): return yas(q)).slice(-12))
 			_iskeleler = kayit_v["b"].filter(func(q): return q["tip"] == "iskele" and q.get("insa") == null)
@@ -5381,7 +5547,7 @@ func _process(dt):
 			d.rotation.y = lerp_angle(d.rotation.y, atan2(fark.x, fark.z), dt * 4)
 		else:
 			h.h = Vector3(randf_range(-0.55, 0.55), 0.04, randf_range(-0.1, 0.9)); h.bekle = 1.5 + randf() * 4
-	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); yagis_adim(dt)
+	koylu_adim(dt); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt)
 	kare += 1
 	if kare == 8 and insa_arg != "": yerlestir_basla(insa_arg)
 	if kare == 12 and dokun_arg.x >= 0: dokunma_sec(dokun_arg)
