@@ -2963,7 +2963,8 @@ func yerlestir_onay():
 		bina_kaldir_dunya(b); b["x"] = hayalet_karo.x; b["z"] = hayalet_karo.y; b["rot"] = hayalet_rot
 		if b["tip"] in ["cit", "lamba"]: yol_yenile(); yerlestir_iptal(); kayit_yaz_koy(); return
 		karo_isle(b, true); bina_ciz_tek(b); yerlestir_iptal(); hesapla(); kayit_yaz_koy(); bildir("%s taşındı" % bb["ad"]); return
-	if not yer_uygun(hayalet_karo.x, hayalet_karo.y, bx) or not yeter(bb.get("cost", {})): ses("hata"); return
+	if not yer_uygun(hayalet_karo.x, hayalet_karo.y, bx): ses("hata"); return
+	if not yeter(bb.get("cost", {})): eksik_goster(bb.get("cost", {}), str(bb["ad"]) + " için"); return
 	ses("insa")
 	var res: Dictionary = kayit_v["res"]
 	for kk in bb.get("cost", {}): harca(kk, float(bb["cost"][kk]))
@@ -3006,9 +3007,9 @@ func yol_eylem(b: Dictionary, klv: int):
 	elif b["tip"] == "yol" and klv >= int(BINA_BILGI["asfalt"].get("lv", 12)):
 		var c: Dictionary = BINA_BILGI["asfalt"]["cost"]
 		eylem_dugme("Asfalta çevir ← %s" % maliyet_yazi(c), func():
-			if not yeter(c): return
+			if not yeter(c): eksik_goster(c, "Asfalt için"); return
 			for r in c: kayit_v["res"][r] = float(kayit_v["res"][r]) - float(c[r])
-			bb["tip"] = "asfalt"; _say_k = []; yol_yenile(); ust_guncelle(); kayit_yaz_koy(); bina_goster(bb), yeter(c))
+			bb["tip"] = "asfalt"; _say_k = []; yol_yenile(); ust_guncelle(); kayit_yaz_koy(); bina_goster(bb))
 	if b["tip"] != "kopru":
 		eylem_dugme("Yolu kaldır", func():
 			kayit_v["b"].erase(bb); karo_bina.erase(k); yol_serit.erase(k); yol_yenile(); kayit_yaz_koy(); bilgi_panel.visible = false)
@@ -3183,7 +3184,7 @@ func ciftlik_eylem(b: Dictionary):
 		var c := yuk_maliyet(b["tip"], int(b.get("lv", 1)) + 1); var bb := b
 		var yt := true
 		for k in c: if sahip(k) < float(c[k]): yt = false
-		eylem_dugme("⬆ Seviye %d ← %s" % [int(b.get("lv", 1)) + 1, girdi_yazi(c)], func(): yukselt(bb), yt)
+		eylem_dugme("⬆ Seviye %d ← %s" % [int(b.get("lv", 1)) + 1, girdi_yazi(c)], func(): yukselt(bb))  # web gibi: yetmiyorsa basınca eksikler gösterilir
 	if b["tip"] == "tarla":
 		var as_ := ekin_asama(b)
 		if as_ < 0:
@@ -3255,7 +3256,7 @@ func yuk_maliyet(tip: String, lv: int) -> Dictionary:
 	return c
 func yukselt(b: Dictionary):
 	var lv := int(b.get("lv", 1)); var c := yuk_maliyet(b["tip"], lv + 1)
-	for k in c: if sahip(k) < float(c[k]): return
+	for k in c: if sahip(k) < float(c[k]): eksik_goster(c, "Seviye %d için" % (lv + 1)); return
 	for k in c: harca(k, float(c[k]))
 	b["insa"] = {"t": 0.0, "top": round(float(BINA_BILGI[b["tip"]].get("sure", 5)) * (1.5 if lv == 1 else 2.2)), "hedef": lv + 1}
 	bina_gorunum(b); ust_guncelle(); kayit_yaz_koy(); bina_goster(b)
@@ -5880,8 +5881,10 @@ var _bildirim: Label
 var _cekildi := false
 func bildir(yazi: String):
 	if _bildirim == null:
-		_bildirim = Label.new(); _bildirim.add_theme_font_size_override("font_size", 28); _bildirim.add_theme_color_override("font_color", Color.WHITE)
-		_bildirim.add_theme_stylebox_override("normal", kutu_stil(Color(0.15, 0.1, 0.06, 0.88), 22)); _bildirim.set_anchors_preset(Control.PRESET_TOP_WIDE); _bildirim.offset_top = 210; _bildirim.offset_left = 30; _bildirim.offset_right = -96
+		# web #toast: koyu kahve (rgba(43,29,20,.95)), altın kenar, krem kalın yazı, üst çubuğun altında ortada
+		_bildirim = Label.new(); _bildirim.add_theme_font_size_override("font_size", 26); _bildirim.add_theme_color_override("font_color", Color.html("#fff3d6"))
+		var ts := kutu_stil(Color(43 / 255.0, 29 / 255.0, 20 / 255.0, 0.95), 30); ts.border_color = Color.html("#b9862a"); ts.set_border_width_all(4); ts.content_margin_left = 30; ts.content_margin_right = 30; ts.content_margin_top = 16; ts.content_margin_bottom = 16
+		_bildirim.add_theme_stylebox_override("normal", ts); _bildirim.set_anchors_preset(Control.PRESET_TOP_WIDE); _bildirim.offset_top = 300; _bildirim.offset_left = 70; _bildirim.offset_right = -70; _bildirim.mouse_filter = Control.MOUSE_FILTER_IGNORE; _bildirim.z_index = 45
 		_bildirim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _bildirim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _kok_cl.add_child(_bildirim)
 	_bildirim.text = yazi; _bildirim.visible = true; _bildirim.modulate.a = 1.0
 	var tw := create_tween(); tw.tween_interval(2.4); tw.tween_property(_bildirim, "modulate:a", 0.0, 0.4)
@@ -6507,6 +6510,7 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare == 12 and OS.get_cmdline_user_args().has("--eksik"): eksik_goster({"altin": 999999, "odun": 5, "alet": 999999, "peynir": 99999}, "Seviye 4 için")
 	if kare == 12 and OS.get_cmdline_user_args().has("--plan"):
 		plan_ac()
 		if OS.get_cmdline_user_args().has("--plangor") and _modal: _modal.queue_free(); _modal = null
@@ -6619,7 +6623,7 @@ func asfalt_is_ekle(l: Array):
 	for r in BINA_BILGI["asfalt"]["cost"]: c[r] = float(BINA_BILGI["asfalt"]["cost"][r]) * yeni.size()
 	var kasadan := 0.0; var kasa := float(kayit_v.get("kasa", 0) if kayit_v.get("kasa") != null else 0)
 	if c.has("altin") and kasa >= float(c["altin"]): kasadan = float(c["altin"]); c.erase("altin")
-	if not yeter(c): bildir("Asfalt için malzeme yetmiyor"); return
+	if not yeter(c): eksik_goster(c, "Asfalt için"); return
 	for r in c: kayit_v["res"][r] = float(kayit_v["res"][r]) - float(c[r])
 	if kasadan > 0: kayit_v["kasa"] = kasa - kasadan
 	for q in yeni: asfalt_is().append(int(q["id"]))
@@ -7449,7 +7453,7 @@ func plan_yollari_yap() -> int:
 	if l.is_empty(): return 0
 	var bedel := {}
 	for r in BINA_BILGI[yt]["cost"]: bedel[r] = float(BINA_BILGI[yt]["cost"][r]) * l.size()
-	if not yeter(bedel): bildir("Asfalt için malzeme yetmiyor" if yt == "asfalt" else "Yollar için altın yetmiyor"); return -1
+	if not yeter(bedel): eksik_goster(bedel, "Asfalt için malzeme yetmiyor" if yt == "asfalt" else "Yollar için altın yetmiyor"); return -1
 	for r in bedel: kayit_v["res"][r] = float(kayit_v["res"][r]) - float(bedel[r])
 	var yid := 1
 	for q in kayit_v["b"]: yid = max(yid, int(q["id"]) + 1)
@@ -7482,3 +7486,28 @@ func plan_ac():
 	dug.append(["Haritada bak", func(): pass, "gri"])
 	dug.append(["Planı sil", func(): kayit_v["plan"] = null; plan_ciz(); kayit_yaz_koy(), "gri"])
 	modal_ac(("Belediyenin imar planı" if bel else "Muhtarın köy planı"), sat, dug)
+# --- web eksikGoster/eksikBalon/nereden: "Malzeme eksik" penceresi — eksik kalemler ve nereden bulunur
+func nereden(r: String) -> String:
+	if r == "odun": return "Ağaca dokun, köylüler baltayla kesip getirir. Oduncu kurarsan o da keser."
+	if r == "tas": return "Kayaya dokun, köylüler kırıp getirir. Taş Ocağı da kendiliğinden taş çıkarır."
+	if r == "altin": return "Siparişleri teslim et ya da Ambar'dan ürün sat."
+	if r == "alet": return "Demirci'de odun ve taştan yapılır. İnşa → Üretim → Demirci (seviye 3)."
+	if VERI["ekin"].has(r): return "Tarlaya " + urun_ad(r).to_lower() + " ek, olgunlaşınca biç."
+	for t in VERI["hayvan"]:
+		if VERI["hayvan"][t]["urun"] == r: return str(BINA_BILGI[t]["ad"]) + "'daki hayvanları " + urun_ad(VERI["hayvan"][t]["yem"]).to_lower() + " ile besle."
+	for t in VERI["tarif"]:
+		for q in VERI["tarif"][t]:
+			if q["urun"] == r: return str(BINA_BILGI[t]["ad"]) + "'da yapılır: " + " + ".join(q["girdi"].keys().map(func(k): return "%d %s" % [int(q["girdi"][k]), urun_ad(k).to_lower()])) + "."
+	for t in VERI.get("agac", {}):
+		if VERI["agac"][t]["urun"] == r: return str(BINA_BILGI[t]["ad"]) + " kur, ara ara meyve verir."
+	for t in VERI.get("topla", {}):
+		if VERI["topla"][t]["urun"] == r: return str(BINA_BILGI[t]["ad"]) + " kur, biriktirir; dokunup topla."
+	return ""
+func eksik_goster(c: Dictionary, baslik := ""):
+	ses("hata")
+	var sat := ["Eksik olanlar ve nereden bulunur:"]
+	for r in c:
+		if sahip(r) < float(c[r]):
+			var ad: String = {"odun": "odun", "tas": "taş", "altin": "altın", "alet": "alet"}.get(r, urun_ad(r).to_lower())
+			sat.append("%d %s — %s" % [int(ceil(float(c[r]) - sahip(r))), ad, nereden(r)])
+	modal_ac(baslik if baslik != "" else "Malzeme eksik", sat, [["Tamam", func(): pass]])
