@@ -2205,7 +2205,8 @@ func orman_yenile():
 const MEVSIM := [["İlkbahar", "bahar"], ["Yaz", "yaz"], ["Sonbahar", "guz"], ["Kış", "kis"]]
 var cim_mt: StandardMaterial3D
 var cim_renk := Color.WHITE
-var yaprak_mt := {}   # malzeme -> asıl renk
+var yaprak_mt := {}
+const YAPRAK_K := 0.5   # malzeme -> asıl renk
 func mevsim() -> Dictionary:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mevsim="):
@@ -2249,8 +2250,13 @@ func mevsim_adim():
 			km.albedo_color = (km.get_meta("asil") as Color).lerp(Color(0.9, 0.92, 0.95), kis * 0.85)  # çatılar karla örtülür
 	for mt in yaprak_mt:
 		var a: Color = yaprak_mt[mt]
+		mt.metallic_specular = 0.15  # parlama koyu yaprağı griye çekmesin (web yaprakları mat)
 		# web MAT_I.yaprak: kışın renk (0.4,0.42,0.44) ile karartılır, üstüne kar ışıması — soluk gri-beyaz ağaçlar
-		mt.albedo_color = a.lerp(Color.html("#ff9a3c") * 0.8, guz * 0.85).lerp(a * Color(0.4, 0.42, 0.44), kis)
+		# web'de yaprak rengi çarpandır (doğrusal uzayda): sonbaharda yeşil × turuncu = koyu zeytin-kahve; yazın da web ağaçları daha koyu
+		var koyu := Color(a.r * YAPRAK_K, a.g * YAPRAK_K, a.b * YAPRAK_K * 0.5, a.a)
+		var carp := Color.WHITE.lerp(Color.html("#ff9a3c").srgb_to_linear(), guz)
+		var guzc := (koyu.srgb_to_linear() * carp).linear_to_srgb(); guzc.a = a.a
+		mt.albedo_color = guzc.lerp(a * Color(0.4, 0.42, 0.44), kis)
 		mt.emission_enabled = kis > 0.01; mt.emission = Color.html("#dfe6ec"); mt.emission_energy_multiplier = kis * 0.85 * (1.0 - gece * 0.6)
 	get_tree().call_group("kar_alti", "set_visible", kis < 0.5)
 	var saat_no := int(floor(simdi_ms() / 1000.0 / (GUN_SN_W / 24.0)))

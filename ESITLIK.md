@@ -81,3 +81,5 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Güneş yönü ve akşam rengi web gunIsikAdim ile birebir: güneş 5’te doğup 20.5’te batıyor, gölgeler web’le aynı yöne düşüyor (önceden akşam ters taraftan vuruyordu); akşam kızıllığı yalnız ufka çok yakınken (19:00’da sarı-turuncu perde kalktı); gece ay ışığı web AY_YON’dan.
 - [x] Kış karı web’le aynı tonda: bembeyaz/kremsi yerine web’deki açık gri-mavi kar (ölçülen piksel web 202,206,201 · Godot 202,210,203).
 - [x] Akşam ışığı ve gölgeler web’e yakın: gölge koyuluğu 0.6→0.78, alçak güneşte ortam ışığı kısılır (19:00 çimen web 78,86,19 · Godot 83,94,35; önceden 91,107,35). Gündüz çimen rengi zaten eşleşiyor (web 114,123,33 · Godot 111,132,43).
+- [x] Orman/ağaç yaprakları web tonunda: yazın daha koyu yeşil (web 47,61,12 · Godot 57,71,28; önceden 78,106,42), sonbaharda web’deki gibi yeşil×turuncu çarpımı koyu zeytin-kahve (önceden parlak turuncuydu), yapraklarda parlama kısıldı.
+- [x] İmam etiketi Godot’da da var (konumu rastgele gezintiye göre değişiyor).
