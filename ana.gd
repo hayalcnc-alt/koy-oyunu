@@ -5884,6 +5884,7 @@ func cip_yap(ata: Control, ad: String) -> Label:
 
 func bina_goster(b: Dictionary):
 	hesapla()
+	if b["tip"] == "tarla" and b.get("insa") == null and ekin_asama(b) < 0: ekim_ac(b); return
 	var bb: Dictionary = BINA_BILGI.get(b["tip"], {"ad": b["tip"], "acik": "", "maxlv": 1})
 	var lv := int(b.get("lv", 1)); var ml := max_lv(b)
 	var yildiz := ""
@@ -6454,6 +6455,11 @@ func _process_devam(dt: float):
 			var sp = kayit_v["siparis"][0]; for k in sp["istek"]: env_ekle(k, int(sp["istek"][k]))
 			var once := float(kayit_v["res"]["altin"]); siparis_teslim(sp["id"]); print("TESLIM altin ", once, " -> ", kayit_v["res"]["altin"], " xp ", kayit_v.get("xp"), " kalan ", kayit_v["siparis"].size())
 		siparis_adim(); siparis_ac()
+	if kare == 12:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--ekim="):
+				for b in kayit_v["b"]:
+					if int(b["id"]) == int(a.substr(7)): ekim_ac(b)
 	if kare == 12 and sec_arg >= 0:
 		for b in kayit_v["b"]:
 			if int(b["id"]) == sec_arg: bina_goster(b)
@@ -6970,3 +6976,48 @@ func imam_rozet(gr: Node3D, gor: bool):
 		ok = p.x > -0.05 * vs.x and p.x < 1.05 * vs.x and p.y > -0.05 * vs.y and p.y < 1.05 * vs.y
 		_rozet.position = p - _rozet.size / 2
 	_rozet.visible = ok
+# web #ekimPanel: "Ne ekelim?" — 4 sütun ekin kartları (ikon, ad, ⏱ süre, tohum altını), kilitliler gri; altta "Sadece bu tarla" / "Boş tarlaların hepsi"
+func sure_kisa(sn: int) -> String: return ("%dsn" % sn) if sn < 60 else ("%d:%02d" % [sn / 60, sn % 60])
+func ekim_ac(b: Dictionary):
+	var liste := panel_alt("Ne ekelim?", "ekim", false)
+	var bos: int = kayit_v["b"].filter(func(q): return q["tip"] == "tarla" and q.get("insa") == null and not q.get("ekin") is Dictionary).size()
+	var hepsi: bool = kayit_v.get("ekimHepsi", false) == true and bos > 1
+	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 18); liste.add_child(g)
+	var tipler: Array = VERI["ekin"].keys(); tipler.sort_custom(func(a, c): return int(VERI["ekin"][a]["lv"]) < int(VERI["ekin"][c]["lv"]))
+	for tip in tipler:
+		var e: Dictionary = VERI["ekin"][tip]; var kilit: bool = int(e["lv"]) > klv()
+		var kart := Button.new(); kart.custom_minimum_size = Vector2(0, 206); kart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var st := StyleBoxFlat.new(); st.bg_color = Color.html("#fffaf0"); st.border_color = Color.html("#c9a868"); st.set_border_width_all(4); st.set_corner_radius_all(26); st.shadow_color = Color.html("#a8864c"); st.shadow_offset = Vector2(0, 6)
+		var st2: StyleBoxFlat = st.duplicate(); st2.bg_color = Color.html("#f3ead6")
+		for d in ["normal", "hover", "focus", "disabled"]: kart.add_theme_stylebox_override(d, st)
+		kart.add_theme_stylebox_override("pressed", st2)
+		var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 0); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; kart.add_child(v)
+		var ik := urun_ikon(tip, 62); ik.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; v.add_child(ik)
+		var ad := etiket(v, urun_ad(tip), 25, Color.html("#4a3218")); ad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ad.autowrap_mode = TextServer.AUTOWRAP_OFF; ad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var su := etiket(v, ("🔒 Seviye %d" % int(e["lv"])) if kilit else ("⏱ " + sure_kisa(int(e["sure"]))), 20, Color(0.29, 0.2, 0.09, 0.8)); su.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; su.autowrap_mode = TextServer.AUTOWRAP_OFF; su.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mh := HBoxContainer.new(); mh.alignment = BoxContainer.ALIGNMENT_CENTER; mh.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(mh)
+		mh.add_child(urun_ikon("altin", 26)); var tl := etiket(mh, str(int(e["tohum"])), 25, Color.html("#4a3218")); tl.autowrap_mode = TextServer.AUTOWRAP_OFF; tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if kilit: kart.modulate = Color(0.75, 0.75, 0.75, 0.6)
+		var tp: String = tip; var bb := b; var kl := kilit
+		kart.pressed.connect(func():
+			if kl: bildir("Seviye %d gerekir" % int(VERI["ekin"][tp]["lv"])); return
+			ekim_yap(bb, tp, kayit_v.get("ekimHepsi", false) == true and bos > 1)
+			if insa_panel: insa_panel.queue_free(); insa_panel = null)
+		g.add_child(kart)
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 12); liste.add_child(hb)
+	var secenek := [["Sadece bu tarla", false]]
+	if bos > 1: secenek.append(["Boş tarlaların hepsi (%d)" % bos, true])
+	for d in secenek:
+		var on: bool = d[1] == hepsi
+		var tb := web_dugme(d[0], "#4fa83a" if on else "#fffaf0", "#ffffff" if on else "#4a3218"); tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tb.custom_minimum_size.y = 72
+		var h_: bool = d[1]; var bb_ := b
+		tb.pressed.connect(func(): kayit_v["ekimHepsi"] = h_; ekim_ac(bb_)); hb.add_child(tb)
+	var ah := HBoxContainer.new(); ah.add_theme_constant_override("separation", 12); liste.add_child(ah)
+	var bb3 := b
+	for d in [["↔ Taşı", func(): insa_panel.queue_free(); insa_panel = null; tasi_basla(bb3)], ["Yık", func(): insa_panel.queue_free(); insa_panel = null; bina_goster_dolu(bb3)]]:
+		var x := Button.new(); x.text = d[0]; x.add_theme_font_size_override("font_size", 24); x.custom_minimum_size = Vector2(0, 60); x.size_flags_horizontal = Control.SIZE_EXPAND_FILL; x.pressed.connect(d[1]); web_stil(x); ah.add_child(x)
+func bina_goster_dolu(b: Dictionary):
+	# ekim paneli yerine tarlanın kendi panelini (Yık onayı) aç
+	bilgi_baslik.text = str(BINA_BILGI["tarla"]["ad"]); bilgi_yazi.text = str(BINA_BILGI["tarla"]["acik"]); secili_b = b
+	for c in eylem_kutu.get_children(): c.queue_free()
+	yik_sor(b); bilgi_panel.visible = true; call_deferred("bilgi_boyut")

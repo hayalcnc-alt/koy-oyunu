@@ -88,4 +88,5 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Ambar ve siparişler web .alt çekmecesi gibi: krem alttan panel, ürün ikonları (52 ikon web’in kendi emojilerinden çizildi: ikon/urun), ambar web sırasıyla, koyu “Sat 1” ve turuncu “Hepsi”; sipariş kartında ⏳ süre (10 dk altı kırmızı), ikonlu adetler, altın/⭐, yeşil “Teslim et” ve ✕, altta sıradaki müşteri kutusu.
 - [x] Bina bilgi paneli web .alt gibi: ekranın altına yapışık krem panel, altın üst kenar, ✕ krem kare; düğmeler web renklerinde (Yık kırmızı, Taşı/Döndür koyu, Seviye altın, Otomatik yeşil, bilgi satırları krem kart), işçi −/+ yuvarlak.
 - [x] Üretim binası paneli web gibi: tarif kartları (ürün ikonu, ad, m:ss süre, girdi ikonları, yeşil “Üret”), sıra kutucukları (ilk üründe kalan sn + yeşil ilerleme, gerisi “Sırada”), “Kendi kendine üretsin” yeşil şerit; Yık/Taşı/Döndür ve Seviye panelin en altında; evde başlık “Ev  Sv 3/6”.
-- [ ] Tarla ekim paneli (web #ekimPanel, 4 sütun ekin ikonları) karşılaştırması.
+- [x] Tarla ekim paneli web #ekimPanel gibi: ayrı “Ne ekelim?” çekmecesi, 4 sütun ekin kartları (ikon, ad, ⏱ süre, tohum altını), kilitliler gri + 🔒 Seviye; altta “Sadece bu tarla” / “Boş tarlaların hepsi”, Taşı ve Yık.
+- [ ] Hayvan binası (ahır/kümes) paneli karşılaştırması.
