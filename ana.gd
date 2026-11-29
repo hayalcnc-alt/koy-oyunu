@@ -80,7 +80,7 @@ func _ready():
 func cevre_kur():
 	# web oyunundaki ışık: ACES ton eşleme, sıcak güneş, gök/toprak yarım küre ışığı
 	var g := DirectionalLight3D.new(); gunes = g; g.rotation_degrees = Vector3(-50, 35, 0); g.light_energy = 0.8; g.light_color = Color.html("#ffe6c4")
-	g.shadow_enabled = true; g.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; g.directional_shadow_max_distance = 30; g.shadow_blur = 1.5; g.shadow_opacity = 0.6; add_child(g)
+	g.shadow_enabled = true; g.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; g.directional_shadow_max_distance = 30; g.shadow_blur = 1.5; g.shadow_opacity = 0.78; add_child(g)
 	var ortam := WorldEnvironment.new(); var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR; e.background_color = Color.html("#d3e1e6")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color.html("#a9ad9f"); e.ambient_light_energy = 0.24
@@ -6067,7 +6067,9 @@ func gun_isigi():
 	ortam_e.background_color = Color.html("#d3e1e6").lerp(Color.html("#e8a066"), safak * 0.6).lerp(Color.html("#0c1424"), gece)
 	ortam_e.fog_light_color = ortam_e.background_color
 	ortam_e.ambient_light_color = Color.html("#a9ad9f").lerp(Color.html("#4c5874"), gece)
-	ortam_e.ambient_light_energy = 0.44 + 0.02 * gece
+	# web'de güneş alçaldıkça sahne belirgin kararır (akşam 19'da öğlenin ~%68'i): ortam ışığı da alçak güneşte kısılır
+	var alcak: float = (1.0 - smoothstep(0.15, 0.6, yuk_w)) * (1.0 - gece)
+	ortam_e.ambient_light_energy = (0.44 + 0.02 * gece) * (1.0 - 0.8 * alcak)
 	# web'deki gibi gece renkler solar, mavimsi ay ışığı (yeşiller parlamasın)
 	ortam_e.adjustment_saturation = lerp(1.3, 0.85, gece); ortam_e.adjustment_brightness = lerp(0.92, 0.92, gece)
 	if lamba_hale: lamba_hale.visible = gece > 0.1
