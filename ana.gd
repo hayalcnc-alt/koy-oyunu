@@ -2159,7 +2159,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt); fen_adim(dt)
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
@@ -2920,7 +2920,14 @@ func yerlestir_onay():
 const YOL_TIP := ["yol", "asfalt", "kopru"]
 func yol_eylem(b: Dictionary, klv: int):
 	var k: int = int(b["z"]) * WN + int(b["x"]); var bb := b
-	if b["tip"] == "yol" and klv >= int(BINA_BILGI["asfalt"].get("lv", 12)):
+	if b["tip"] == "yol" and klv >= int(BINA_BILGI["asfalt"].get("lv", 12)) and kasaba_mi() and fen_bina() != null:
+		if int(b["id"]) in asfalt_is(): etiket(eylem_kutu, "🚧 Bu yol fen işlerinin sırasında, ekip gelip dökecek.", 24)
+		else:
+			var mh := mahalle_yol(b); var cm := {}
+			for r in BINA_BILGI["asfalt"]["cost"]: cm[r] = float(BINA_BILGI["asfalt"]["cost"][r]) * mh.size()
+			eylem_dugme("🚧 Bu mahalleyi asfaltla (%d kare) ← %s" % [mh.size(), maliyet_yazi(cm)], func(): asfalt_is_ekle(mh))
+			eylem_dugme("Sadece bu kare", func(): asfalt_is_ekle([bb]))
+	elif b["tip"] == "yol" and klv >= int(BINA_BILGI["asfalt"].get("lv", 12)):
 		var c: Dictionary = BINA_BILGI["asfalt"]["cost"]
 		eylem_dugme("Asfalta çevir ← %s" % maliyet_yazi(c), func():
 			if not yeter(c): return
@@ -6301,3 +6308,131 @@ func kayit_yukle():
 	if not FileAccess.file_exists("user://kayit.json"): return
 	var v = JSON.parse_string(FileAccess.get_file_as_string("user://kayit.json"))
 	if v is Dictionary: hedef = Vector3(v.get("hx", 12), 0, v.get("hz", 11)); mesafe = v.get("m", 16)
+
+# --- web fenAdim: fen işleri ekibi (finişer, asfalt kamyonu, silindir) sıraya yazılan toprak yolları kendisi asfaltlar
+const ASFALT_HIZ := 0.16
+var fen_ekip := {}
+func asfalt_is() -> Array:
+	var l = kayit_v.get("asfaltIs")
+	if not l is Array: l = []; kayit_v["asfaltIs"] = l
+	return l
+func fen_bina():
+	if not bina_var("fenisleri"): return null
+	for b in kayit_v["b"]:
+		if b["tip"] == "fenisleri" and b.get("insa") == null: return b
+	return null
+func mahalle_yol(b: Dictionary, n := 24) -> Array:
+	var sira := [b]; var gor := {int(b["id"]): true}; var i := 0
+	while i < sira.size() and sira.size() < n:
+		var c: Dictionary = sira[i]; i += 1
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var x: int = int(c["x"]) + d[0]; var z: int = int(c["z"]) + d[1]
+			if x < 0 or z < 0 or x >= WN or z >= WN: continue
+			var q = karo_bina.get(z * WN + x)
+			if q is Dictionary and q["tip"] == "yol" and not gor.has(int(q["id"])) and sira.size() < n: gor[int(q["id"])] = true; sira.append(q)
+	return sira
+func asfalt_is_ekle(l: Array):
+	var var_ := {}
+	for id in asfalt_is(): var_[int(id)] = true
+	var yeni := l.filter(func(q): return q["tip"] == "yol" and not var_.has(int(q["id"])))
+	if yeni.is_empty(): bildir("Bu yollar zaten sırada"); return
+	var c := {}
+	for r in BINA_BILGI["asfalt"]["cost"]: c[r] = float(BINA_BILGI["asfalt"]["cost"][r]) * yeni.size()
+	var kasadan := 0.0; var kasa := float(kayit_v.get("kasa", 0) if kayit_v.get("kasa") != null else 0)
+	if c.has("altin") and kasa >= float(c["altin"]): kasadan = float(c["altin"]); c.erase("altin")
+	if not yeter(c): bildir("Asfalt için malzeme yetmiyor"); return
+	for r in c: kayit_v["res"][r] = float(kayit_v["res"][r]) - float(c[r])
+	if kasadan > 0: kayit_v["kasa"] = kasa - kasadan
+	for q in yeni: asfalt_is().append(int(q["id"]))
+	kayit_yaz_koy(); ust_guncelle(); bilgi_panel.visible = false
+	bildir("🚧 %d kare yol fen işlerine yazıldı; ekip yola çıkıyor" % yeni.size())
+func fen_arac(ad: String, olcek: float) -> Dictionary:
+	var gr := Node3D.new(); add_child(gr); var s := sahne_yukle(ad)
+	if s: s.scale = Vector3.ONE * olcek; s.rotation.y = PI; gr.add_child(s)
+	return {"gr": gr, "poz": Vector3.ZERO, "hedef": Vector3.ZERO, "rota": [], "rh": Vector3(1e9, 0, 0)}
+func fen_sur(a: Dictionary, dt: float, hiz: float) -> bool:
+	if (a.rh - a.hedef).length() > 0.6: a.rota = yol_rota(a.poz, a.hedef); a.rh = a.hedef
+	var rota: Array = a.rota
+	while not rota.is_empty():
+		var h: Vector3 = rota[0]; var f: Vector3 = h - a.poz; f.y = 0
+		if f.length() < 0.08: rota.pop_front(); continue
+		a.poz += f.normalized() * min(f.length(), hiz * dt)
+		a.gr.rotation.y = lerp_angle(a.gr.rotation.y, atan2(f.x, f.z), min(1.0, dt * 6)); a.gr.position = Vector3(a.poz.x, 0.035, a.poz.z)
+		return false
+	return true
+func fen_iz(e: Dictionary, d: float) -> Array:
+	var l: Array = e.iz; var kalan := d
+	for i in range(l.size() - 1, 0, -1):
+		var a: Vector3 = l[i]; var b: Vector3 = l[i - 1]; var L := a.distance_to(b)
+		if L >= kalan: return [a.lerp(b, kalan / L), atan2(a.x - b.x, a.z - b.z)]
+		kalan -= L
+	return [l[0] if not l.is_empty() else e.f.poz, e.f.gr.rotation.y]
+func fen_temizle():
+	if fen_ekip.is_empty(): return
+	for k in ["f", "k", "s"]: fen_ekip[k].gr.queue_free()
+	fen_ekip = {}
+func fen_sonraki(e: Dictionary):
+	var l := asfalt_is(); var en = null; var d := 1e9; var kal := []
+	for id in l:
+		var q = null
+		for b in kayit_v["b"]:
+			if int(b["id"]) == int(id): q = b; break
+		if q == null or q["tip"] != "yol": continue
+		kal.append(int(id)); var x: float = (bina_merkez(q) - e.f.poz).length_squared()
+		if x < d: d = x; en = q
+	kayit_v["asfaltIs"] = kal
+	return en
+func fen_adim(dt: float):
+	if fen_ekip.is_empty():
+		if "--fentest" in OS.get_cmdline_user_args() and not kayit_v.has("_fent"):
+			kayit_v["_fent"] = 1; var y0 = null; var dd := 1e9
+			for b in kayit_v["b"]:
+				if b["tip"] == "yol" and (bina_merkez(b) - hedef).length() < dd: dd = (bina_merkez(b) - hedef).length(); y0 = b
+			if y0 != null:
+				for q in mahalle_yol(y0, 8): asfalt_is().append(int(q["id"]))
+		if asfalt_is().is_empty() or _etk.get("tur", "") != "": return
+		var g = fen_bina()
+		if g == null: return
+		var f := fen_arac("finiser", 0.62); var k := fen_arac("asfaltkamyon", 0.74); var s := fen_arac("silindir", 0.48)
+		var kp := kapi_poz(g)
+		for a in [f, k, s]: a.poz = kp; a.gr.position = kp
+		var pt := CPUParticles3D.new(); f.gr.add_child(pt); pt.position = Vector3(0, 0.08, 0.32); pt.amount = 12; pt.lifetime = 1.4; pt.emitting = false
+		var qm := QuadMesh.new(); qm.size = Vector2(0.07, 0.07); var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.albedo_color = Color("#d8d4cc", 0.75); qm.material = mt; pt.mesh = qm
+		pt.direction = Vector3.UP; pt.spread = 15; pt.initial_velocity_min = 0.18; pt.initial_velocity_max = 0.26; pt.gravity = Vector3.ZERO
+		fen_ekip = {"f": f, "k": k, "s": s, "faz": "sec", "iz": [kp], "t": 0.0, "q": null, "pt": pt}
+		return
+	var e := fen_ekip; e.t += dt; var f: Dictionary = e.f
+	var g = fen_bina()
+	if e.faz == "sec":
+		var q = fen_sonraki(e) if g != null else null
+		if q == null: e.faz = "don"; f.hedef = kapi_poz(g) if g != null else f.poz
+		else:
+			e.q = q; var p := bina_merkez(q); f.hedef = p
+			e.faz = "calis" if f.poz.distance_to(p) < 1.1 else "git"
+	if e.faz == "git":
+		if fen_sur(f, dt, 0.9) or e.t > 90: e.faz = "calis"; e.t = 0.0
+	elif e.faz == "don":
+		if fen_sur(f, dt, 0.9) or e.t > 90: fen_temizle(); return
+	elif e.faz == "calis":
+		var d: Vector3 = f.hedef - f.poz; d.y = 0; var L := d.length()
+		if L > 0.02:
+			f.poz += d.normalized() * min(L, ASFALT_HIZ * dt); f.gr.rotation.y = lerp_angle(f.gr.rotation.y, atan2(d.x, d.z), min(1.0, dt * 3)); f.gr.position = Vector3(f.poz.x, 0.035, f.poz.z)
+		if L <= 0.02 or e.t > 30:
+			var q = e.q
+			if q != null and q["tip"] == "yol": q["tip"] = "asfalt"; _say_k = []; yol_yenile()
+			kayit_v["asfaltIs"] = asfalt_is().filter(func(id): return q == null or int(id) != int(q["id"]))
+			kayit_yaz_koy(); e.faz = "sec"; e.t = 0.0
+			if asfalt_is().is_empty(): gazete("🛣️ Fen işleri ekibi asfaltı bitirdi, yollar pırıl pırıl.")
+	e.pt.emitting = e.faz == "calis"
+	var iz: Array = e.iz
+	if "--fentest" in OS.get_cmdline_user_args(): hedef = f.poz; kamera_guncelle()
+	if "--fentest" in OS.get_cmdline_user_args() and int(e.t * 5) % 25 == 0: print("FEN ", e.faz, " ", f.poz, " kalan ", asfalt_is().size())
+	if f.poz.distance_to(iz[iz.size() - 1]) > 0.03:
+		iz.append(f.poz)
+		if iz.size() > 300: iz.pop_front()
+	var fy: float = f.gr.rotation.y; var k: Dictionary = e.k; var s: Dictionary = e.s
+	if e.faz == "calis": k.poz = Vector3(f.poz.x - sin(fy + PI) * 0.55, 0, f.poz.z - cos(fy + PI) * 0.55); k.gr.rotation.y = fy
+	else: var t := fen_iz(e, 0.8); k.poz = t[0]; k.gr.rotation.y = t[1]
+	k.gr.position = Vector3(k.poz.x, 0.035, k.poz.z)
+	var ts := fen_iz(e, 0.75 + sin(Time.get_ticks_msec() * 0.0009) * 0.18 if e.faz == "calis" else 1.6); s.poz = ts[0]; s.gr.rotation.y = ts[1]; s.gr.position = Vector3(s.poz.x, 0.035, s.poz.z)
