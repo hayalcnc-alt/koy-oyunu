@@ -90,4 +90,4 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Üretim binası paneli web gibi: tarif kartları (ürün ikonu, ad, m:ss süre, girdi ikonları, yeşil “Üret”), sıra kutucukları (ilk üründe kalan sn + yeşil ilerleme, gerisi “Sırada”), “Kendi kendine üretsin” yeşil şerit; Yık/Taşı/Döndür ve Seviye panelin en altında; evde başlık “Ev  Sv 3/6”.
 - [x] Tarla ekim paneli web #ekimPanel gibi: ayrı “Ne ekelim?” çekmecesi, 4 sütun ekin kartları (ikon, ad, ⏱ süre, tohum altını), kilitliler gri + 🔒 Seviye; altta “Sadece bu tarla” / “Boş tarlaların hepsi”, Taşı ve Yık.
 - [x] Hayvan binası paneli web .hayvanlar gibi: her hayvan küçük kart (hayvan ikonu + kalan süre / Aç / hazır; aç turuncu, hazır yeşil kenar), “Kendi kendine beslensin”, yan yana yem ikonlu “Besle (N)” ve “Topla”.
-- [ ] Keyif çipi: web’de “Gelen ve giden aileler” penceresi açılıyor, Godot’da keyif listesi — karşılaştırılacak.
+- [x] Keyif çipi web gibi “Gelen ve giden aileler” penceresini açar (bu hafta gelen/göçen, durum, şikâyetler, çeken şeyler, kurulursa gelir); çipte haftalık +gelen −göçen.

@@ -2641,7 +2641,7 @@ func arayuz_kur():
 	ust_keyif = Button.new(); ust_keyif.add_theme_font_size_override("font_size", 25); ust_keyif.add_theme_color_override("font_color", Color(1, 0.96, 0.88))
 	var ks := cip_stil(); ust_keyif.add_theme_stylebox_override("normal", ks); ust_keyif.add_theme_stylebox_override("hover", ks); ust_keyif.add_theme_stylebox_override("pressed", ks)
 	ust_keyif.set_anchors_preset(Control.PRESET_TOP_RIGHT); ust_keyif.offset_left = -290; ust_keyif.offset_right = -92; ust_keyif.offset_top = 126; ust_keyif.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	ust_keyif.pressed.connect(memnun_ac); cl.add_child(ust_keyif)
+	ust_keyif.pressed.connect(goc_pencere); cl.add_child(ust_keyif)
 	var ab := Button.new(); ab.icon = load("res://ikon/ayar.svg"); ab.expand_icon = true; ab.custom_minimum_size = Vector2(64, 64)
 	ab.add_theme_stylebox_override("normal", ks); ab.add_theme_stylebox_override("hover", ks); ab.add_theme_stylebox_override("pressed", ks)
 	ab.set_anchors_preset(Control.PRESET_TOP_RIGHT); ab.offset_left = -78; ab.offset_right = -14; ab.offset_top = 126; ab.offset_bottom = 190; ab.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -5882,7 +5882,8 @@ func saat_guncelle():
 	if ust_saat == null: return
 	var h := oyun_saati(); ust_saat.text = " %s · %02d:%02d" % [mevsim()["ad"], int(h), int(fmod(h, 1.0) * 60)]
 	if ust_keyif and not kayit_v.is_empty() and not VERI.is_empty():
-		var p := memnun_puan(); ust_keyif.text = "%s %%%d" % ["Keyif" , int(p)]
+		var p := memnun_puan(); var gh := goc_hafta()
+		ust_keyif.text = "Keyif %%%d" % int(p) + ((" · +%s" % noktali(gh[0])) if gh[0] > 0 else "") + ((" −%d" % gh[1]) if gh[1] > 0 else "")
 		ust_keyif.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if p >= 60 else (Color(1, 0.96, 0.88) if p >= 40 else Color(1, 0.55, 0.45)))
 var ust_lv: Label
 var ust_xp: ProgressBar
@@ -6457,7 +6458,7 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--seviye"): seviye_modal(28, 280)
-	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): memnun_ac(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
+	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
 	if kare == 12 and OS.get_cmdline_user_args().has("--hesap"):
 		var r := hesapla(); print("HESAP yer ", r["yer"], " evYer ", r["evYer"], " isciKul ", r["isciKul"], " hiz ", r["hiz"])
 	if kare == 12 and OS.get_cmdline_user_args().has("--ambar"):
@@ -7037,3 +7038,23 @@ func bina_goster_dolu(b: Dictionary):
 	bilgi_baslik.text = str(BINA_BILGI["tarla"]["ad"]); bilgi_yazi.text = str(BINA_BILGI["tarla"]["acik"]); secili_b = b
 	for c in eylem_kutu.get_children(): c.queue_free()
 	yik_sor(b); bilgi_panel.visible = true; call_deferred("bilgi_boyut")
+# web gocPencere: keyif çipine dokununca "Gelen ve giden aileler" — sayı değil sebepler
+func goc_hafta() -> Array:
+	var gel := 0; var git := 0; var g := gun_no()
+	for x in (kayit_v.get("gocLog", []) if kayit_v.get("gocLog") is Array else []):
+		if int(x["g"]) > g - 7:
+			if x["t"] == "+": gel += int(x["n"])
+			else: git += int(x["n"])
+	return [gel, git]
+func goc_pencere():
+	var m := memnuniyet(); var h := goc_hafta()
+	var iyi: Array = (m["l"] as Array).filter(func(x): return float(x[0]) > 0); var kotu: Array = (m["l"] as Array).filter(func(x): return float(x[0]) < 0)
+	var st := statu_adi(); var yer := "Köye" if st == "Köy" else ("Kasabaya" if st == "Kasaba" else "Buraya")
+	var puan := float(m["puan"])
+	var durum_ := "Huzursuzluk var: aileler eşyasını toplayıp gitmeye başlayabilir. Sebebi düzeltirsen kalırlar." if puan < GOC_SINIR else ("Evler dolu: yeni aileler ev bekliyor. Ev kur ya da büyüt." if nufus_kapasite() <= nufus_say() else ("Herkes halinden memnun: aileler hızla geliyor." if puan >= 80 else "Aileler geliyor. Eksik binaları kurarsan daha hızlı gelirler."))
+	var sat := ["Bu hafta: " + ((noktali(h[0]) + " aile geldi") if h[0] > 0 else "gelen aile yok") + ((", %d aile göçtü" % h[1]) if h[1] > 0 else "") + ".", durum_]
+	if not kotu.is_empty(): sat.append("Şikâyetler: " + " · ".join(kotu.map(func(x): return str(x[1]))))
+	if not iyi.is_empty(): sat.append("%s çeken şeyler: " % yer + " · ".join(iyi.map(func(x): return str(x[1]).split(" (")[0])))
+	var ek: Array = m["eksik"]
+	if not ek.is_empty(): sat.append("Kurulursa daha çok aile gelir: " + " · ".join(ek.slice(0, 5).map(func(x): return str(x[2]))))
+	modal_ac("Gelen ve giden aileler", sat, [["Tamam", func(): pass, "gri"]])
