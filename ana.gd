@@ -5967,6 +5967,9 @@ var _dokunma_bas := Vector2.ZERO
 var _surukledi := false
 func dokunma_sec(ekran: Vector2):
 	if sahne_dokundu(ekran): return
+	if dere_ciz.is_empty() and hayalet == null:
+		var kk = koylu_bul(ekran)
+		if kk != null: ses("tik"); koylu_karti(kk); return
 	# kameradan ışın → zemin (y=0) → karo → bina
 	var o := kamera.project_ray_origin(ekran); var d := kamera.project_ray_normal(ekran)
 	if abs(d.y) < 1e-4: return
@@ -6239,7 +6242,7 @@ func _unhandled_input(o):
 			dokunuslar.erase(o.index)
 			if dokunuslar.is_empty() and not _surukledi and o.position.distance_to(_dokunma_bas) < 20: dokunma_sec(o.position)
 	elif o is InputEventScreenDrag:
-		if o.position.distance_to(_dokunma_bas) > 20: _surukledi = true
+		if o.position.distance_to(_dokunma_bas) > 20: _surukledi = true; takip_k = null
 		var eski: Vector2 = dokunuslar.get(o.index, o.position)
 		if dokunuslar.size() >= 2:
 			var ks := dokunuslar.keys(); var diger: Vector2 = dokunuslar[ks[0] if ks[0] != o.index else ks[1]]
@@ -6313,6 +6316,9 @@ var lamba_yer := []
 var lamba_hale: MultiMeshInstance3D
 func _process(dt):
 	kalite_adim(dt)
+	if takip_k != null:
+		if is_instance_valid(takip_k.get("gr")) and takip_k.gr.visible: hedef = hedef.lerp(Vector3(takip_k.gr.position.x, 0, takip_k.gr.position.z), min(1.0, dt * 4)); kamera_guncelle()
+		elif not is_instance_valid(takip_k.get("gr")): takip_k = null
 	_isik_say -= dt
 	if _isik_say <= 0:
 		var tk0 := Time.get_ticks_usec()
@@ -6498,6 +6504,9 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare == 12:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--koylukart=") and int(a.substr(12)) < koyluler.size(): koylu_karti(koyluler[int(a.substr(12))])
 	if kare == 12:
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--deretest="):
@@ -7252,3 +7261,57 @@ func dere_uygula():
 	dere_bitir()
 	if kayit_adi == "ornek": get_tree().call_deferred("reload_current_scene")  # arazi ve dere ağı kayıttan yeniden kurulur
 	else: print("DERE uygulandı ", (yol as Array).size(), " kare (test kaydı, yeniden kurulmadı)")
+# --- web koyluKarti/koyluBul: köylüye dokununca kart — ad, yaş, iş, meslek, haftalık izin, evli/bekâr, askerlik, aracı, birikimi; "Takip et"
+const MESLEK := {"oduncu": "Oduncu", "maden": "Madenci", "ocak": "Taşçı", "balikci": "Balıkçı", "iskele": "Balıkçı", "firin": "Fırıncı", "degirmen": "Değirmenci", "mandira": "Mandıracı", "demirci": "Demirci", "kahvehane": "Kahveci", "bakkal": "Bakkal", "berber": "Berber", "dokuma": "Dokumacı", "keresteci": "Keresteci", "kovan": "Arıcı", "ahir": "Hayvancı", "agil": "Çoban", "kumes": "Tavukçu", "tarla": "Çiftçi", "atcilik": "Seyis", "okul": "Öğretmen", "saglik": "Sağlıkçı", "karakol": "Polis", "itfaiye": "İtfaiyeci", "benzinlik": "Pompacı", "kuyumcu": "Kuyumcu", "elektrikci": "Elektrikçi", "bobinaj": "Bobinajcı", "torna": "Tornacı", "cnc": "CNC ustası", "fabrika": "Fabrika işçisi", "hamam": "Tellak", "han": "Hancı", "cami": "İmam", "muhtar": "Muhtar", "muhasebe": "Mali müşavir", "bayi": "Bayi", "dayibasi": "Dayıbaşı", "lise": "Öğretmen", "belediye": "Memur", "otogar": "Şoför", "esnafodasi": "Oda memuru", "mezarlik": "Bekçi", "park": "Bahçıvan", "sera": "Seracı", "elma": "Bahçıvan", "armut": "Bahçıvan", "bahce": "Bahçıvan", "pazar": "Pazarcı", "hal": "Komisyoncu", "sifa": "Şifacı"}
+const IZIN_AD := {"kamp": "kampa gitti", "kahve": "kahvede dinleniyor", "balik": "derede balık tutuyor", "ziyaret": "akraba/komşu ziyaretinde", "gezinti": "köyde geziniyor", "dinlen": "evde dinleniyor"}
+var takip_k = null
+func koylu_bul(ekran: Vector2):
+	var o := kamera.project_ray_origin(ekran); var d := kamera.project_ray_normal(ekran)
+	var en = null; var ed := 0.35
+	for k in koyluler + cocuklar:
+		if not k.gr.visible: continue
+		var p: Vector3 = k.gr.global_position + Vector3(0, 0.15, 0)
+		var t: float = max(0.0, (p - o).dot(d)); var dd := (o + d * t).distance_to(p)
+		if dd < ed: ed = dd; en = k
+	return en
+func koylu_kisi(k: Dictionary):
+	if k.get("cocuk", false): return k.get("kisi")
+	var i := koyluler.find(k)
+	# köylünün modeli tek sırada erkek, çift sırada kadın: kartta da aynı cinsiyetten biri (id sırasıyla)
+	var cins := "k" if i % 2 == 1 else "e"
+	var l := (kayit_v.get("nufus", []) as Array).filter(func(q): return yas(q) >= YETISKIN_YAS and not q.get("asker", false) and q.get("cins") == cins)
+	l.sort_custom(func(a, b): return int(a.get("id", 0)) < int(b.get("id", 0)))
+	return l[i / 2] if i >= 0 and i / 2 < l.size() else null
+func koylu_karti(k: Dictionary):
+	var kisi = koylu_kisi(k); var i := koyluler.find(k); var cocuk: bool = k.get("cocuk", false); var yasli: bool = k.get("yasli", false)
+	var kp_: Array = kayit_v.get("kp", []) if kayit_v.get("kp") is Array else []
+	var kp: Dictionary = kp_[i] if i >= 0 and i < kp_.size() and kp_[i] is Dictionary else {}
+	var isb = k.get("isB")
+	var is_ := "Emekli: çalışmıyor, kahvede, bahçede, torunlarıyla vakit geçiriyor" if yasli and not cocuk else ("Bugün izinli, gezip dinleniyor" if i >= 0 and izinli(i) and not cocuk else (str(BINA_BILGI[isb["tip"]]["ad"]) if isb != null else ("Öğrenci" if cocuk else "Boşta")))
+	var sat := []
+	if kisi is Dictionary: sat.append("%d yaşında · %s" % [yas(kisi), "Kadın" if kisi["cins"] == "k" else "Erkek"])
+	sat.append(is_)
+	if not cocuk and not yasli:
+		var mes := ""
+		if kp.get("bicer"): mes = "Biçerdöverci"
+		elif kp.get("traktor"): mes = "Traktörcü"
+		elif kp.get("araba"): mes = "At arabacı"
+		elif isb != null: mes = MESLEK.get(isb["tip"], str(BINA_BILGI[isb["tip"]]["ad"]) + " çalışanı") + (" (arabalı)" if kp.get("oto") else "")
+		elif i % 2 == 1: mes = "Ev hanımı"
+		else: mes = "İş arıyor (yeni iş yeri kurulunca çalışır)"
+		sat.append("Mesleği: " + mes)
+		if i >= 0: sat.append("Haftalık izni: " + GUN_ADI[izin_gunu(i)] + ((" · bugün izinli: " + IZIN_AD.get(izin_plan(i), "")) if izin_plan(i) != "" else ""))
+	if kisi is Dictionary:
+		var es = kisi_bul(kisi["es"]) if kisi.get("es") != null else null
+		if es is Dictionary: sat.append("%s ile evli" % es["ad"])
+		elif yas(kisi) >= 20: sat.append("Bekâr")
+		if kisi["cins"] == "e" and yas(kisi) >= 18: sat.append("Askerliğini yaptı" if kisi.get("askerlikBitti") == true else "Askerlik yaşı bekleniyor")
+	var arac := "Biçerdöveri ve traktörü var" if kp.get("bicer") else ("Traktörü var" if kp.get("traktor") else ("At arabacı" if kp.get("araba") else ("Atı var" if kp.get("at") else ("Otomobili var" if kp.get("oto") else ("Motosikleti var" if kp.get("binek") == "motor" else ("Bisikleti var" if kp.get("binek") == "bisiklet" else ""))))))
+	if arac != "": sat.append(arac)
+	if kp.get("para") != null and not cocuk: sat.append("Birikimi: %d" % int(floor(float(kp["para"]))))
+	var ik := "kisi_e"
+	if kisi is Dictionary:
+		var y := yas(kisi); var kad: bool = kisi["cins"] == "k"
+		ik = ("kisi_ky" if kad else "kisi_ey") if y >= YASLI_YAS else (("kisi_kc" if kad else "kisi_ec") if y < YETISKIN_YAS else ("kisi_k" if kad else "kisi_e"))
+	var kk := k
+	modal_ac(str(kisi["ad"]) if kisi is Dictionary else "Köylü", sat, [["Takip et", func(): takip_k = kk; mesafe = min(mesafe, 9.0); kamera_guncelle(); bildir("%s takip ediliyor. Haritayı kaydırınca bırakır." % (str(kisi["ad"]) if kisi is Dictionary else "Köylü"))], ["Tamam", func(): pass, "gri"]], ik)
