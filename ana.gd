@@ -1758,6 +1758,65 @@ func lokmaci_adim():
 	var t2: Dictionary = lokmaci.t; var gc := cenaze_gecen()
 	if gc >= 140: var f := fmod((gc - 140) / 1.4, 1.0); t2.kR.rotation.x = -1.3 if f < 0.5 else -0.4; t2.kL.rotation.x = -0.6 + sin(gc * 6) * 0.15
 	else: t2.kR.rotation.x = -0.6 + sin(gc * 3) * 0.25; t2.kL.rotation.x = -0.5
+# --- web agacDevir/devrilAdim: kesilen ağaç baltanın tersine doğru devrilir (0,9 sn), sonra toz kalkar ve kaybolur; kütük kalır
+var devrilen := []
+func agac_devir(i: int, yon: float):
+	if Vector2((i % WN) + 0.5 - YARI - hedef.x, (i / WN) + 0.5 - YARI - hedef.z).length() > 25 and not "--devriltest" in OS.get_cmdline_user_args(): return  # uzaktaysa gösterme
+	var x := i % WN; var z := i / WN; var px := x + 0.5 - YARI; var pz := z + 0.5 - YARI
+	var n := 2 + int(floor(rnd(i, 5) * 1.99)); var l := []
+	for k2 in n:
+		var ox := (rnd(i, 10 + k2) - 0.5) * (0.55 if n > 1 else 0.2); var oz := (rnd(i, 20 + k2) - 0.5) * (0.55 if n > 1 else 0.2)
+		var sc := (0.8 if n > 1 else 1.05) * (0.8 + rnd(i, 30 + k2) * 0.45)
+		var bz := Basis.from_euler(Vector3((rnd(i, 45 + k2) - 0.5) * 0.08, rnd(i, 40 + k2) * TAU, (rnd(i, 46 + k2) - 0.5) * 0.08)).scaled(Vector3(sc, sc * (0.9 + rnd(i, 47 + k2) * 0.25), sc))
+		var mi := MeshInstance3D.new(); mi.mesh = dogal_mesh("cam" if rnd(i, 50 + k2) < 0.5 else "mese"); add_child(mi)
+		var tr := Transform3D(bz, Vector3(px + ox, yatak_y(px + ox, pz + oz), pz + oz)); mi.transform = tr
+		l.append([mi, tr])
+	devrilen.append({"l": l, "t": 0.0, "yon": yon, "p": Vector3(px, 0, pz)})
+	if "--devriltest" in OS.get_cmdline_user_args(): print("DEVRIL ", i, " ", n); hedef = Vector3(px, 0, pz); kamera_guncelle()
+func devril_adim(dt: float):
+	for j in range(devrilen.size() - 1, -1, -1):
+		var d: Dictionary = devrilen[j]; d.t += dt
+		var f: float = min(1.0, d.t / 0.9); var aa := f * f * 1.45
+		var eks := Vector3(cos(d.yon), 0, -sin(d.yon))
+		for q in d.l:
+			var mi: MeshInstance3D = q[0]; var tr: Transform3D = q[1]
+			mi.transform = Transform3D(Basis(eks, aa) * tr.basis, tr.origin)
+		if d.t > 1.25:
+			for q in d.l: q[0].queue_free()
+			toz_kaldir(d.p); devrilen.remove_at(j)
+func toz_kaldir(p: Vector3):
+	var pt := CPUParticles3D.new(); add_child(pt); pt.position = p + Vector3(0, 0.1, 0); pt.one_shot = true; pt.amount = 14; pt.lifetime = 0.9; pt.explosiveness = 0.9
+	var q := QuadMesh.new(); q.size = Vector2(0.12, 0.12); var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.albedo_color = Color(0.56, 0.68, 0.35, 0.7); q.material = mt; pt.mesh = q
+	pt.direction = Vector3.UP; pt.spread = 70; pt.initial_velocity_min = 0.3; pt.initial_velocity_max = 0.8; pt.gravity = Vector3(0, -0.4, 0); pt.emitting = true
+	get_tree().create_timer(1.5).timeout.connect(pt.queue_free)
+# --- web kahvehane ocakçısı: tepsiyle çay taşıyan çaycı tezgâhtan masalara gidip gelir
+const OCAK_DUR := [[0.45, 0.06], [-0.55, 0.32], [0.0, 0.32], [0.55, 0.32], [-0.3, 0.72], [0.3, 0.72]]
+var ocakci := {}
+func ocakci_adim(dt: float):
+	if _kahve_b == null or _etk.get("tur", "") == "uyku":
+		if not ocakci.is_empty(): ocakci.t.gr.visible = false
+		return
+	if ocakci.is_empty() or not is_same(ocakci.b, _kahve_b):
+		if not ocakci.is_empty(): ocakci.t.gr.queue_free()
+		var t := insan_yap("e2"); add_child(t.gr); t.gr.scale = Vector3.ONE * 0.95
+		var tp := sahne_yukle("tepsi"); if tp: tp.position = Vector3(0, -0.11, 0.03); t.kR.add_child(tp)
+		ocakci = {"t": t, "b": _kahve_b, "faz": randf() * 10, "hedef": 0, "lp": Vector3(0.45, 0, 0.06)}
+	var r: Dictionary = ocakci.t; r.gr.visible = true; ocakci.faz += dt
+	var b: Dictionary = _kahve_b; var aa: float = int(b.get("rot", 0)) * PI / 2; var m := bina_merkez(b)
+	var hd: Array = OCAK_DUR[ocakci.hedef]; var lp: Vector3 = ocakci.lp; var dv := Vector3(hd[0], 0, hd[1]) - lp; var L := dv.length()
+	if L > 0.02:
+		lp += dv.normalized() * min(L, dt * 0.35); ocakci.lp = lp; var f: float = ocakci.faz * 9
+		r.bL.rotation.x = sin(f) * 0.5; r.bR.rotation.x = -sin(f) * 0.5
+		r.gr.rotation.y = aa + atan2(dv.x, dv.z)
+	else:
+		r.bL.rotation.x = 0; r.bR.rotation.x = 0
+		if ocakci.faz > 3: ocakci.faz = 0.0; ocakci.hedef = (1 + randi() % 5) if ocakci.hedef == 0 else 0
+	r.gr.position = m + Vector3(cos(aa) * lp.x + sin(aa) * lp.z, 0.05, -sin(aa) * lp.x + cos(aa) * lp.z)
+	r.kR.rotation.x = -1.3; r.kL.rotation.x = -0.2
+	if "--ocaktest" in OS.get_cmdline_user_args():
+		hedef = r.gr.position; kamera_guncelle()
+		if Engine.get_process_frames() % 100 == 0: print("OCAK ", r.gr.position, " ", r.gr.visible, " m ", m)
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -1953,7 +2012,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt)
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
@@ -5652,6 +5711,7 @@ func oduncu_adim(k: Dictionary, dt: float, b = null):
 		if float(ks[key]) >= KESIM_SURE:
 			k["yukTip"] = "tas" if int(arazi_t[i]) == 3 else "odun"
 			if int(arazi_t[i]) == 2:
+				agac_devir(i, gr.rotation.y)
 				if not kayit_v.get("k") is Dictionary: kayit_v["k"] = {}
 				kayit_v["k"][key] = {"d": "kutuk", "z": simdi_ms()}
 			arazi_t[i] = 1; ks.erase(key)
