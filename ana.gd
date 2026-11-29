@@ -2848,7 +2848,9 @@ func yerlestir_basla(tip: String):
 	if not tip in YOL_TIP and not tip in ["cit", "lamba"]: var s := sahne_yukle("ev" if tip == "teras" else tip); s.scale = Vector3.ONE * float(OLCEK.get(tip, 1.0)); hayalet.add_child(s)  # teraslı evin glb'si yok, yerleştirirken ev gösterilir
 	var zemin := MeshInstance3D.new(); var bx: int = BOY.get(tip, 1); var pm := PlaneMesh.new(); pm.size = Vector2(bx, bx); zemin.mesh = pm; zemin.position.y = 0.03; zemin.name = "zemin"
 	var zm := StandardMaterial3D.new(); zm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; zm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; zemin.material_override = zm; hayalet.add_child(zemin)
-	hayalet_tasi(Vector2i(int(floor(hedef.x + YARI)), int(floor(hedef.z + YARI))))
+	var bxp: int = BOY.get(tip, 1); var pt = plan_oner(tip, int(floor(hedef.x + YARI)), int(floor(hedef.z + YARI)))
+	if pt != null: hayalet_tasi(pt)  # muhtarın planındaki arsaya koy
+	else: hayalet_tasi(Vector2i(int(floor(hedef.x + YARI)), int(floor(hedef.z + YARI))))
 	yer_panel.visible = true
 
 func yer_uygun(x: int, z: int, bx: int) -> bool:
@@ -4015,6 +4017,7 @@ func nufus_ozet() -> Array:
 	return ["Nüfus kütüğü — %d kişi: %d bebek · %d çocuk · %d yetişkin · %d yaşlı" % [l.size(), say["bebek"], say["cocuk"], say["yetiskin"], say["yasli"]], ", ".join(s.slice(0, 40).map(func(k): return "%s (%d)" % [k["ad"], yas(k)]))]
 func bina_bilgi(b: Dictionary):
 	var t: String = b["tip"]; var d: Dictionary = durum.get(int(b["id"]), {}); var bb: Dictionary = BINA_BILGI.get(t, {})
+	if b.get("insa") == null and is_same(plan_merkez(), b): eylem_dugme("İmar planı yap" if t == "belediye" else "Muhtarın köy planı", func(): plan_ac())
 	var yaz := func(s: String): etiket(eylem_kutu, s, 24, Color(0.25, 0.17, 0.1))
 	if bb.get("isci", false) and calisan(b) == 0: etiket(eylem_kutu, "Çalışan yok: işçi ekle ya da ev kur.", 24, Color(0.7, 0.2, 0.1))
 	if t == "ambar":
@@ -6504,6 +6507,10 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare == 12 and OS.get_cmdline_user_args().has("--plan"):
+		plan_ac()
+		if OS.get_cmdline_user_args().has("--plangor") and _modal: _modal.queue_free(); _modal = null
+		print("PLAN ", kayit_v.get("plan", {}).get("yol", []).size() if kayit_v.get("plan") is Dictionary else -1)
 	if kare == 12:
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--koylukart=") and int(a.substr(12)) < koyluler.size(): koylu_karti(koyluler[int(a.substr(12))])
@@ -7278,10 +7285,14 @@ func koylu_kisi(k: Dictionary):
 	if k.get("cocuk", false): return k.get("kisi")
 	var i := koyluler.find(k)
 	# köylünün modeli tek sırada erkek, çift sırada kadın: kartta da aynı cinsiyetten biri (id sırasıyla)
-	var cins := "k" if i % 2 == 1 else "e"
-	var l := (kayit_v.get("nufus", []) as Array).filter(func(q): return yas(q) >= YETISKIN_YAS and not q.get("asker", false) and q.get("cins") == cins)
+	# emekliyse yaşlılardan, çalışıyorsa yaşlı olmayanlardan — kart ile "Emekli" yazısı tutarlı olsun
+	var cins := "k" if i % 2 == 1 else "e"; var yasli: bool = k.get("yasli", false)
+	var l := (kayit_v.get("nufus", []) as Array).filter(func(q): return yas(q) >= YETISKIN_YAS and not q.get("asker", false) and q.get("cins") == cins and (yas(q) >= YASLI_YAS) == yasli)
 	l.sort_custom(func(a, b): return int(a.get("id", 0)) < int(b.get("id", 0)))
-	return l[i / 2] if i >= 0 and i / 2 < l.size() else null
+	var sira := 0
+	for j in i:
+		if j % 2 == i % 2 and koyluler[j].get("yasli", false) == yasli: sira += 1
+	return l[sira] if sira < l.size() else null
 func koylu_karti(k: Dictionary):
 	var kisi = koylu_kisi(k); var i := koyluler.find(k); var cocuk: bool = k.get("cocuk", false); var yasli: bool = k.get("yasli", false)
 	var kp_: Array = kayit_v.get("kp", []) if kayit_v.get("kp") is Array else []
@@ -7315,3 +7326,159 @@ func koylu_karti(k: Dictionary):
 		ik = ("kisi_ky" if kad else "kisi_ey") if y >= YASLI_YAS else (("kisi_kc" if kad else "kisi_ec") if y < YETISKIN_YAS else ("kisi_k" if kad else "kisi_e"))
 	var kk := k
 	modal_ac(str(kisi["ad"]) if kisi is Dictionary else "Köylü", sat, [["Takip et", func(): takip_k = kk; mesafe = min(mesafe, 9.0); kamera_guncelle(); bildir("%s takip ediliyor. Haritayı kaydırınca bırakır." % (str(kisi["ad"]) if kisi is Dictionary else "Köylü"))], ["Tamam", func(): pass, "gri"]], ik)
+# --- web koyPlaniYap/planCiz/planOner/planYollariYap/planAc: muhtarın köy planı (ilçede belediyenin imar planı) — yeni yollar, ev arsaları, tarla yerleri
+const PLAN_DISI := ["yol", "asfalt", "kopru", "cit", "lamba", "tarla", "bahce", "elma", "armut", "mezarlik2", "liman"]
+var _plan_g: Node3D = null
+var plan_gorunur := false
+func plan_merkez():
+	var bel = null; var mh = null
+	for b in kayit_v["b"]:
+		if b.get("insa") != null: continue
+		if b["tip"] == "belediye" and bel == null: bel = b
+		elif b["tip"] == "muhtar" and mh == null: mh = b
+	if ilce_mi() and bel != null: return bel
+	return mh if mh != null else bel
+func plan_kapi(b: Dictionary) -> Vector2i: var kp := kapi_poz(b); return Vector2i(int(floor(kp.x + YARI)), int(floor(kp.z + YARI)))
+func _plan_dolu(i: int) -> bool:
+	var b = karo_bina.get(i); return b != null and not b["tip"] in ["cit", "lamba"]
+func koy_plani_yap():
+	var mh = plan_merkez(); if mh == null: return null
+	var yol_mu := {}
+	for b in kayit_v["b"]:
+		if b["tip"] in ["yol", "asfalt", "kopru"]: yol_mu[int(b["z"]) * WN + int(b["x"])] = true
+	var ag := yol_mu.duplicate(); var yeni := {}; var mk := plan_kapi(mh); ag[mk.y * WN + mk.x] = true
+	var bos := func(i: int) -> bool: return int(arazi_t[i]) == 1 and not _plan_dolu(i) and karo_acik(i)
+	var gecer := func(i: int) -> bool: return int(arazi_t[i]) in [2, 3] and not _plan_dolu(i) and karo_acik(i)
+	var hedefler := []
+	for b in kayit_v["b"]:
+		if b["tip"] in PLAN_DISI or is_same(b, mh): continue
+		var k := plan_kapi(b); hedefler.append([Vector2(k.x - mk.x, k.y - mk.y).length(), k])
+	hedefler.sort_custom(func(a, c): return a[0] < c[0])
+	for h in hedefler:
+		var sk: Vector2i = h[1]
+		if sk.x < 0 or sk.y < 0 or sk.x >= WN or sk.y >= WN: continue
+		var si := sk.y * WN + sk.x
+		if ag.has(si) or (not bos.call(si) and not gecer.call(si) and not yol_mu.has(si)): continue
+		var R := 26; var x0: int = max(0, sk.x - R); var z0: int = max(0, sk.y - R); var x1: int = min(WN - 1, sk.x + R); var z1: int = min(WN - 1, sk.y + R)
+		var g := {si: 0.0}; var ata := {}; var q := [[0.0, si]]; var son := -1
+		while not q.is_empty():
+			var m := 0
+			for j in range(1, q.size()):
+				if q[j][0] < q[m][0]: m = j
+			var e: Array = q[m]; q.remove_at(m); var d: float = e[0]; var c: int = e[1]
+			if d > float(g.get(c, INF)): continue
+			if ag.has(c): son = c; break
+			var cx := c % WN; var cz := c / WN
+			for dd in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var nx: int = cx + dd[0]; var nz: int = cz + dd[1]
+				if nx < x0 or nz < z0 or nx > x1 or nz > z1: continue
+				var ni := nz * WN + nx
+				var mal := 0.3 if ag.has(ni) else (1.0 if bos.call(ni) else (2.2 if gecer.call(ni) else INF))
+				if mal == INF: continue
+				var nd := d + mal + (0.4 if dd[0] != 0 and ata.has(c) and abs(int(ata[c]) - c) != 1 else 0.0)  # dönüş cezası: düz yollar
+				if nd < float(g.get(ni, INF)): g[ni] = nd; ata[ni] = c; q.append([nd, ni])
+			if q.size() > 4000: break
+		if son < 0: continue
+		var c2 := son
+		while true:
+			if not ag.has(c2): ag[c2] = true; if not yol_mu.has(c2): yeni[c2] = true
+			if c2 == si or not ata.has(c2): break
+			c2 = ata[c2]
+		if yeni.size() > 160: break
+	# ev arsaları ve tarla yerleri: yol kenarında, merkeze yakın
+	var tutulan := ag.duplicate()
+	var komsu_yol := func(i: int) -> bool:
+		var x := i % WN; var z := i / WN
+		for dd in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			if ag.has((z + dd[1]) * WN + x + dd[0]): return true
+		return false
+	var aday := []
+	for z in range(max(0, mk.y - 16), min(WN - 1, mk.y + 16) + 1):
+		for x in range(max(0, mk.x - 16), min(WN - 1, mk.x + 16) + 1):
+			var i := z * WN + x
+			if bos.call(i) and not tutulan.has(i) and komsu_yol.call(i): aday.append([Vector2(x - mk.x, z - mk.y).length(), i])
+	aday.sort_custom(func(a, c): return a[0] < c[0])
+	var ev := []; var tarla := []
+	var yakin := func(i: int, l: Array) -> bool:
+		for j in l:
+			if abs(int(j) % WN - i % WN) <= 1 and abs(int(j) / WN - i / WN) <= 1: return true
+		return false
+	for a in aday:
+		if ev.size() >= 10: break
+		if a[0] < 10 and not yakin.call(int(a[1]), ev): ev.append(int(a[1])); tutulan[int(a[1])] = true
+	for a in aday:
+		if tarla.size() >= 12: break
+		var i: int = a[1]
+		if a[0] < 5 or tutulan.has(i): continue
+		var x := i % WN; var z := i / WN
+		if x + 1 >= WN or z + 1 >= WN: continue
+		var blok := [i, i + 1, i + WN, i + WN + 1]; var ok := true
+		for j in blok:
+			if not bos.call(j) or tutulan.has(j): ok = false
+		if not ok: continue
+		for j in blok: tarla.append(j); tutulan[j] = true
+	kayit_v["plan"] = {"yol": yeni.keys(), "ev": ev, "tarla": tarla, "gun": gun_no()}; plan_ciz(); kayit_yaz_koy()
+	return kayit_v["plan"]
+func plan_ciz():
+	if _plan_g: _plan_g.queue_free(); _plan_g = null
+	var P = kayit_v.get("plan")
+	if not P is Dictionary or not plan_gorunur: return
+	_plan_g = Node3D.new(); add_child(_plan_g)
+	var renk := {"yol": Color(0.55, 0.38, 0.2, 0.6), "ev": Color(0.95, 0.8, 0.2, 0.55), "tarla": Color(0.35, 0.75, 0.25, 0.55)}
+	for tur in ["yol", "ev", "tarla"]:
+		var l: Array = (P.get(tur, []) as Array).filter(func(i): return not _plan_dolu(int(i)) and int(arazi_t[int(i)]) >= 1 and int(arazi_t[int(i)]) <= 3 and not yol_serit.has(int(i)))
+		P[tur] = l
+		if l.is_empty(): continue
+		var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.albedo_color = renk[tur]
+		var q := PlaneMesh.new(); q.size = Vector2(0.94, 0.94); q.material = mt
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = q; mm.instance_count = l.size()
+		for j in l.size(): mm.set_instance_transform(j, Transform3D(Basis(), karo_poz(int(l[j])) + Vector3(0, 0.04, 0)))
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _plan_g.add_child(mi)
+	if (P["yol"] as Array).is_empty() and (P["ev"] as Array).is_empty() and (P["tarla"] as Array).is_empty(): kayit_v["plan"] = null
+func plan_oner(tip: String, x: int, z: int):
+	var P = kayit_v.get("plan"); var konut := ev_mi(tip) and tip != "cadir"
+	if not P is Dictionary or (not konut and tip != "tarla"): return null
+	var l: Array = (P["ev"] if konut else P["tarla"]).filter(func(i): return yer_uygun(int(i) % WN, int(i) / WN, BOY.get(tip, 1)))
+	if l.is_empty(): return null
+	l.sort_custom(func(a, c): return Vector2(int(a) % WN - x, int(a) / WN - z).length() < Vector2(int(c) % WN - x, int(c) / WN - z).length())
+	return Vector2i(int(l[0]) % WN, int(l[0]) / WN)
+func plan_yollari_yap() -> int:
+	var P = kayit_v.get("plan"); if not P is Dictionary or (P["yol"] as Array).is_empty(): return 0
+	var yt := "asfalt" if kasaba_mi() else "yol"
+	var l: Array = (P["yol"] as Array).filter(func(i): return not _plan_dolu(int(i)) and int(arazi_t[int(i)]) in [1, 2, 3] and karo_acik(int(i)))
+	if l.is_empty(): return 0
+	var bedel := {}
+	for r in BINA_BILGI[yt]["cost"]: bedel[r] = float(BINA_BILGI[yt]["cost"][r]) * l.size()
+	if not yeter(bedel): bildir("Asfalt için malzeme yetmiyor" if yt == "asfalt" else "Yollar için altın yetmiyor"); return -1
+	for r in bedel: kayit_v["res"][r] = float(kayit_v["res"][r]) - float(bedel[r])
+	var yid := 1
+	for q in kayit_v["b"]: yid = max(yid, int(q["id"]) + 1)
+	for i in l:
+		var ii := int(i)
+		if int(arazi_t[ii]) == 2: kayit_v["res"]["odun"] = float(kayit_v["res"]["odun"]) + 3
+		if int(arazi_t[ii]) == 3: kayit_v["res"]["tas"] = float(kayit_v["res"]["tas"]) + 2
+		if int(arazi_t[ii]) in [2, 3]: arazi_t[ii] = 1; temizle_karolar(ii % WN, ii / WN, 1)
+		var b := {"id": yid, "tip": yt, "x": ii % WN, "z": ii / WN, "rot": 0, "lv": 1, "insa": null}; yid += 1
+		kayit_v["b"].append(b); karo_bina[ii] = b; yol_serit[ii] = b
+	P["yol"] = []; _say_k = []; yol_yenile(); plan_ciz(); hesapla(); ust_guncelle(); kayit_yaz_koy()
+	return l.size()
+func plan_ac():
+	var P = koy_plani_yap()
+	if P == null: bildir("Önce muhtarlık lazım"); return
+	plan_gorunur = true; plan_ciz(); bilgi_panel.visible = false
+	var mh = plan_merkez(); var bel: bool = mh != null and mh["tip"] == "belediye"
+	if mh != null: hedef = bina_merkez(mh); mesafe = 26.0; kamera_guncelle()
+	var sat := [("Belediye imar müdürlüğü ilçeyi dolaştı, imar planını çizdi:" if bel else "Muhtar köyü dolaştı, haritaya işaretledi:"),
+		"Kahverengi: %d kare yeni yol — evleri, dükkânları %s bağlar (ağaç ve kaya varsa kesilir)" % [P["yol"].size(), "belediyeye" if bel else "muhtarlığa"],
+		"Sarı: %d ev arsası — yol kenarında, köyün içinde" % P["ev"].size(),
+		"Yeşil: %d kare tarla yeri — köyün biraz dışında, yol kenarında" % P["tarla"].size(),
+		"Ev ya da tarla kurarken yerleştirme kendiliğinden en yakın arsaya gelir. Plan, sen kurdukça haritadan silinir."]
+	var dug := []
+	if P["yol"].size() > 0:
+		var c: Dictionary = BINA_BILGI["asfalt"]["cost"]
+		dug.append([("Asfalt yolları yaptır (%d altın, %d taş)" % [P["yol"].size() * int(c.get("altin", 0)), P["yol"].size() * int(c.get("tas", 0))]) if kasaba_mi() else ("Yolları yaptır (%d altın)" % (P["yol"].size() * int(BINA_BILGI["yol"]["cost"].get("altin", 1)))), func():
+			var n := plan_yollari_yap()
+			if n > 0: bildir("%s %d kare yolu yaptırıyor" % ["Belediye" if bel else "Muhtar", n])])
+	dug.append(["Haritada bak", func(): pass, "gri"])
+	dug.append(["Planı sil", func(): kayit_v["plan"] = null; plan_ciz(); kayit_yaz_koy(), "gri"])
+	modal_ac(("Belediyenin imar planı" if bel else "Muhtarın köy planı"), sat, dug)
