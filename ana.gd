@@ -602,13 +602,44 @@ func yerY(wx: float, wz: float) -> float:
 # --- web Parca benzeri: renge göre gruplanmış parçalar, malzeme web'deki gibi renkten (doku dahil)
 var _pc := {}
 func pc_ekle(pm: PrimitiveMesh, renk: String, pos: Vector3, rot := Vector3.ZERO, olc := Vector3.ONE):
+	pc_tr(pm, renk, Transform3D(Basis.from_euler(rot).scaled(olc), pos))
+# yol/lamba/teras parçaları renge göre tek ağda; parça köşeleri (açılmış üçgenler) şekil başına bir kez hesaplanıp
+# dönüşüm motorda toplu uygulanır — SurfaceTool'a köşe köşe eklemekle aynı ağ, çok daha hızlı
+var _pm_dizi := {}
+func _pm_anahtar(pm: PrimitiveMesh) -> String:
+	if pm is BoxMesh: return "b%s" % (pm as BoxMesh).size
+	if pm is CylinderMesh: var c := pm as CylinderMesh; return "c%s,%s,%s,%d,%d" % [c.top_radius, c.bottom_radius, c.height, c.radial_segments, c.rings]
+	if pm is SphereMesh: var q := pm as SphereMesh; return "s%s,%s,%d,%d" % [q.radius, q.height, q.radial_segments, q.rings]
+	return ""
+func _pm_ac(pm: PrimitiveMesh) -> Array:
+	var k := _pm_anahtar(pm)
+	if k != "" and _pm_dizi.has(k): return _pm_dizi[k]
+	var a := pm.get_mesh_arrays()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var fv := PackedVector3Array(); var fn := PackedVector3Array(); fv.resize(ix.size()); fn.resize(ix.size())
+	for j in ix.size(): fv[j] = v[ix[j]]; fn[j] = nn[ix[j]]
+	var r := [fv, fn]
+	if k != "": _pm_dizi[k] = r
+	return r
+func pc_tr(pm: PrimitiveMesh, renk: String, tr: Transform3D):
 	var hx := renk.trim_prefix("#").to_lower()
-	if not _pc.has(hx): var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); _pc[hx] = st
-	parca(_pc[hx], pm, Transform3D(Basis.from_euler(rot).scaled(olc), pos), Color.WHITE)
+	if not _pc.has(hx): _pc[hx] = [PackedVector3Array(), PackedVector3Array()]
+	var d := _pm_ac(pm)
+	var nv: PackedVector3Array = tr * (d[0] as PackedVector3Array)
+	var nb: PackedVector3Array = Transform3D(tr.basis, Vector3.ZERO) * (d[1] as PackedVector3Array)
+	var b := tr.basis
+	if not (is_equal_approx(b.x.length(), 1.0) and is_equal_approx(b.y.length(), 1.0) and is_equal_approx(b.z.length(), 1.0)):
+		for j in nb.size(): nb[j] = nb[j].normalized()
+	_pc[hx][0].append_array(nv); _pc[hx][1].append_array(nb)
 func pc_bitir() -> Node3D:
 	var kok := Node3D.new()
 	for hx in _pc:
-		var mi := MeshInstance3D.new(); mi.mesh = _pc[hx].commit()
+		var pv: PackedVector3Array = _pc[hx][0]
+		if pv.is_empty(): continue
+		var pcl := PackedColorArray(); pcl.resize(pv.size()); pcl.fill(Color.WHITE)
+		var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = pv; arr[Mesh.ARRAY_NORMAL] = _pc[hx][1]; arr[Mesh.ARRAY_COLOR] = pcl
+		var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new(); mi.mesh = am
 		if not _malz.has(hx): _malz[hx] = malz_yap(hx)
 		mi.material_override = _malz[hx]; kok.add_child(mi)
 	_pc = {}
@@ -620,9 +651,7 @@ func proc_bina(tip: String, m: Vector3, rot: int):
 	var bz := Basis(Vector3.UP, rot * PI / 2)
 	var E := func(pm, renk, p, r := Vector3.ZERO, o := Vector3.ONE):
 		var tr := Transform3D(bz * Basis.from_euler(r).scaled(o), m + bz * p)
-		var hx: String = renk.trim_prefix("#").to_lower()
-		if not _pc.has(hx): var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); _pc[hx] = st
-		parca(_pc[hx], pm, tr, Color.WHITE)
+		pc_tr(pm, renk, tr)
 	if tip == "lamba":
 		var o := 0.42
 		E.call(sil_m(0.05, 0.06, 0.04, 8), "#858077", Vector3(o, 0.02, o)); E.call(sil_m(0.016, 0.02, 0.7, 8), "#2b2b2e", Vector3(o, 0.37, o))
