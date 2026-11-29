@@ -83,3 +83,4 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Akşam ışığı ve gölgeler web’e yakın: gölge koyuluğu 0.6→0.78, alçak güneşte ortam ışığı kısılır (19:00 çimen web 78,86,19 · Godot 83,94,35; önceden 91,107,35). Gündüz çimen rengi zaten eşleşiyor (web 114,123,33 · Godot 111,132,43).
 - [x] Orman/ağaç yaprakları web tonunda: yazın daha koyu yeşil (web 47,61,12 · Godot 57,71,28; önceden 78,106,42), sonbaharda web’deki gibi yeşil×turuncu çarpımı koyu zeytin-kahve (önceden parlak turuncuydu), yapraklarda parlama kısıldı.
 - [x] İmam etiketi Godot’da da var (konumu rastgele gezintiye göre değişiyor).
+- [x] İmam adı web .adEtiket gibi ekran katmanında yeşil zeminli yuvarlak rozet (kamera 26’dan uzaksa gizli). Gece görüntüsü web’le karşılaştırıldı: pencereler, lambalar ve ay ışığı eşleşiyor.

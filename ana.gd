@@ -1223,7 +1223,8 @@ func imam_adim(dt: float):
 	if gor and not gr.visible:
 		gr.visible = true; gr.position = kapi_poz(_cami_b)
 	elif not gor: gr.visible = false
-	imam.et.visible = mesafe < 26
+	imam.et.visible = false
+	imam_rozet(gr, gor and gr.visible)
 	if tur != "piknik" and tur != "ates" and gr.position.y < 0: gr.position.y = 0; imam.bL.rotation.x = 0; imam.bR.rotation.x = 0
 	if "--imamtest" in OS.get_cmdline_user_args(): hedef = gr.position; kamera_guncelle()
 # --- web cocukAdim: nüfustaki çocuklar (en çok 12) — ders saatinde okulda, teneffüste okul önünde koşuşur; akşamüstü meydanda çınarın çevresinde koşar; diğer vakit parkta/evlerin önünde hoplayıp oynar; bayramda kapı kapı şeker toplar; gece evde
@@ -6789,3 +6790,22 @@ func imar_adim(dt: float):
 			var a: String = str(BINA_BILGI[t]["ad"]).to_lower()
 			if not a in adlar: adlar.append(a)
 		gazete("🏗️ %s %s alanında inşaat başladı: %s yükseliyor." % [IMAR[alan][1], IMAR[alan][0], str(BINA_BILGI[hd[0]]["ad"]) if hd.size() == 1 else ", ".join(adlar)])
+# web .adEtiket: imamın adı ekran katmanında yeşil zeminli yuvarlak rozet (rgba(62,122,78,.9), beyaz kalın yazı)
+var _rozet: PanelContainer = null
+func imam_rozet(gr: Node3D, gor: bool):
+	if _rozet == null:
+		var cl := CanvasLayer.new(); cl.layer = 0; add_child(cl)
+		_rozet = PanelContainer.new(); _rozet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var st := StyleBoxFlat.new(); st.bg_color = Color(62 / 255.0, 122 / 255.0, 78 / 255.0, 0.9); st.set_corner_radius_all(18)
+		st.content_margin_left = 15; st.content_margin_right = 15; st.content_margin_top = 4; st.content_margin_bottom = 4
+		_rozet.add_theme_stylebox_override("panel", st)
+		var l := Label.new(); l.text = "İmam Eray"; l.add_theme_font_size_override("font_size", 23); l.add_theme_color_override("font_color", Color.WHITE)
+		l.add_theme_constant_override("outline_size", 2); l.add_theme_color_override("font_outline_color", Color.WHITE)  # kalın görünsün
+		_rozet.add_child(l); cl.add_child(_rozet)
+	var v := gr.global_position + Vector3(0, 0.5, 0)
+	var ok := gor and mesafe < 26 and not kamera.is_position_behind(v)
+	if ok:
+		var p := kamera.unproject_position(v); var vs := get_viewport().get_visible_rect().size
+		ok = p.x > -0.05 * vs.x and p.x < 1.05 * vs.x and p.y > -0.05 * vs.y and p.y < 1.05 * vs.y
+		_rozet.position = p - _rozet.size / 2
+	_rozet.visible = ok
