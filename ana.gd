@@ -3493,22 +3493,24 @@ func oto_uretim():
 				harca(H["yem"], 1); h["bit"] = simdi_ms() + float(H["sure"]) * 1000.0; degisti = true
 	if degisti: kayit_yaz_koy()
 func ambar_ac():
-	# web ambarCiz: ürün, adet, tane fiyatı; "Sat 1" ve "Hepsi"
+	# web ambarCiz: alttan krem çekmece; her satırda ürün ikonu, ad, "adet · tanesi X altın", koyu "Sat 1" ve turuncu "Hepsi"
 	var env: Dictionary = kayit_v.get("env", {})
 	var top := 0
 	for k in env: top += int(env[k])
-	var liste := panel_ac("Ambar · %s ürün" % noktali(top), "ambar")
-	var anahtar := env.keys().filter(func(x): return int(env[x]) > 0); anahtar.sort()
+	var liste := panel_alt("Ambar · %s ürün" % noktali(top), "ambar")
+	liste.add_theme_constant_override("separation", 0)
+	var anahtar := env.keys().filter(func(x): return int(env[x]) > 0)  # web gibi ambardaki sırayla
 	for k in anahtar:
-		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); liste.add_child(h)
-		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(v)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); h.custom_minimum_size = Vector2(0, 92); liste.add_child(h)
+		h.add_child(urun_ikon(k, 56))
+		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 0); h.add_child(v)
 		var fiyat := int(VERI["urun"].get(k, {}).get("fiyat", 1))
-		etiket(v, urun_ad(k), 28, Color(0.25, 0.17, 0.1))
-		etiket(v, "%s adet · tanesi %d altın" % [noktali(int(env[k])), fiyat], 22, Color(0.45, 0.38, 0.3))
+		etiket(v, urun_ad(k), 28, Color.html("#4a3218"))
+		etiket(v, "%s adet · tanesi %d altın" % [noktali(int(env[k])), fiyat], 21, Color(0.29, 0.2, 0.09, 0.75))
 		var kk: String = k
-		for d in [["Sat 1", 1], ["Hepsi", -1]]:
-			var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 24); bt.custom_minimum_size = Vector2(110, 60)
-			var n: int = d[1]; bt.pressed.connect(func(): ambar_sat(kk, n)); h.add_child(bt)
+		var b1 := web_dugme("Sat 1", "#5a4632", "#fff3d6"); b1.size_flags_vertical = Control.SIZE_SHRINK_CENTER; b1.pressed.connect(func(): ambar_sat(kk, 1)); h.add_child(b1)
+		var b2 := web_dugme("Hepsi", "#eab04a", "#3b2414"); b2.size_flags_vertical = Control.SIZE_SHRINK_CENTER; b2.pressed.connect(func(): ambar_sat(kk, -1)); h.add_child(b2)
+		var cz := ColorRect.new(); cz.color = Color.html("#d6c08e"); cz.custom_minimum_size = Vector2(0, 2); liste.add_child(cz)
 	if anahtar.is_empty(): etiket(liste, "Ambar boş. Tarla ek, hayvan besle!")
 func ambar_sat(k: String, n: int):
 	var env: Dictionary = kayit_v.get("env", {})
@@ -4135,6 +4137,45 @@ func siparis_teslim(id):
 			kayit_v["siparis"].erase(sp)
 			ses("gorev"); bildir("%s memnun! +%d altın, +%d tecrübe" % [sp["kim"], int(sp["altin"]), int(sp["xp"])])
 			xp_ekle(float(sp["xp"])); ust_guncelle(); kayit_yaz_koy(); siparis_adim(); siparis_ac(); return
+# web .alt paneli: alttan açılan krem çekmece (ambar, siparişler), başlık ve ✕
+func panel_alt(baslik: String, ad: String, kayan := true) -> VBoxContainer:
+	if insa_panel: insa_panel.queue_free()
+	bilgi_panel.visible = false
+	insa_panel = PanelContainer.new(); insa_panel.name = ad
+	insa_panel.anchor_left = 0; insa_panel.anchor_right = 1; insa_panel.anchor_top = 1; insa_panel.anchor_bottom = 1
+	insa_panel.offset_left = 0; insa_panel.offset_right = 0; insa_panel.offset_bottom = 0; insa_panel.offset_top = 0; insa_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var ps := StyleBoxFlat.new(); ps.bg_color = Color.html("#efe0bc"); ps.corner_radius_top_left = 36; ps.corner_radius_top_right = 36; ps.border_width_top = 6; ps.border_color = Color.html("#b9862a")
+	ps.content_margin_left = 26; ps.content_margin_right = 26; ps.content_margin_top = 26; ps.content_margin_bottom = 40; ps.shadow_color = Color(0, 0, 0, 0.35); ps.shadow_size = 20
+	insa_panel.add_theme_stylebox_override("panel", ps); _kok_cl.add_child(insa_panel)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 14); insa_panel.add_child(vb)
+	var ust := HBoxContainer.new(); vb.add_child(ust)
+	var bl := Label.new(); bl.text = baslik; bl.add_theme_font_size_override("font_size", 34); bl.add_theme_color_override("font_color", Color.html("#4a3218")); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ust.add_child(bl)
+	var kp := Button.new(); kp.text = "✕"; kp.custom_minimum_size = Vector2(66, 66); kp.add_theme_font_size_override("font_size", 30)
+	var xs := StyleBoxFlat.new(); xs.bg_color = Color.html("#d9c49a"); xs.set_corner_radius_all(22)
+	for d in ["normal", "hover", "pressed", "focus"]: kp.add_theme_stylebox_override(d, xs)
+	kp.add_theme_color_override("font_color", Color.html("#4a3218")); kp.add_theme_color_override("font_hover_color", Color.html("#4a3218"))
+	kp.pressed.connect(func(): insa_panel.queue_free(); insa_panel = null); ust.add_child(kp)
+	var liste := VBoxContainer.new(); liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if kayan:
+		var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(0, 880); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; vb.add_child(sc); sc.add_child(liste)
+	else: vb.add_child(liste)
+	return liste
+func web_dugme(yazi: String, renk: String, yazi_renk: String, boy := Vector2(0, 0)) -> Button:
+	var bt := Button.new(); bt.text = yazi; bt.add_theme_font_size_override("font_size", 24); bt.custom_minimum_size = boy
+	var st := StyleBoxFlat.new(); st.bg_color = Color.html(renk); st.set_corner_radius_all(20); st.content_margin_left = 18; st.content_margin_right = 18; st.content_margin_top = 12; st.content_margin_bottom = 12
+	st.shadow_color = Color.html(renk).darkened(0.35); st.shadow_offset = Vector2(0, 5); st.shadow_size = 0
+	var st2 := st.duplicate(); st2.bg_color = Color.html(renk).darkened(0.1)
+	for d in ["normal", "hover", "focus"]: bt.add_theme_stylebox_override(d, st)
+	bt.add_theme_stylebox_override("pressed", st2); var dis := st.duplicate(); dis.bg_color = Color.html(renk); bt.add_theme_stylebox_override("disabled", dis)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: bt.add_theme_color_override(c, Color.html(yazi_renk))
+	bt.add_theme_color_override("font_disabled_color", Color.html(yazi_renk))
+	return bt
+func urun_ikon(k: String, boy := 52) -> Control:
+	var yol := "res://ikon/urun/%s.png" % k
+	if not FileAccess.file_exists(yol) and k in ["altin", "odun", "tas"]: yol = "res://ikon/%s.svg" % k
+	var tr := TextureRect.new(); tr.custom_minimum_size = Vector2(boy, boy); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if FileAccess.file_exists(yol): tr.texture = load(yol)
+	return tr
 func panel_ac(baslik: String, ad: String) -> VBoxContainer:
 	if insa_panel: insa_panel.queue_free()
 	bilgi_panel.visible = false
@@ -4150,25 +4191,37 @@ func panel_ac(baslik: String, ad: String) -> VBoxContainer:
 func etiket(ata: Control, yazi: String, boy := 26, renk := Color(0.3, 0.22, 0.15)) -> Label:
 	var l := Label.new(); l.text = yazi; l.add_theme_font_size_override("font_size", boy); l.add_theme_color_override("font_color", renk); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; ata.add_child(l); return l
 func siparis_ac():
+	# web siparisCiz: alttan krem çekmece; kartta müşteri, ⏳ süre, ürün ikonlu adetler, altın/tecrübe, yeşil "Teslim et" ve ✕
 	if kayit_v.is_empty(): return
 	if not kayit_v.get("siparis") is Array: kayit_v["siparis"] = []
-	var liste := panel_ac("Siparişler", "siparis")
+	var liste := panel_alt("Siparişler", "siparis", false); liste.add_theme_constant_override("separation", 16)
 	for sp in kayit_v["siparis"]:
 		var ok := yeter_hepsi(sp["istek"])
-		var kart := PanelContainer.new(); kart.add_theme_stylebox_override("panel", kutu_stil(Color(0.86, 0.95, 0.8) if ok else Color(0.96, 0.92, 0.84), 18)); liste.add_child(kart)
-		var v := VBoxContainer.new(); kart.add_child(v)
+		var kart := PanelContainer.new(); liste.add_child(kart)
+		var ks := StyleBoxFlat.new(); ks.bg_color = Color.html("#f1fbe8") if ok else Color.html("#fffaf0"); ks.border_color = Color.html("#5aa83a") if ok else Color.html("#c9a868"); ks.set_border_width_all(4); ks.set_corner_radius_all(26)
+		ks.content_margin_left = 20; ks.content_margin_right = 20; ks.content_margin_top = 16; ks.content_margin_bottom = 16; kart.add_theme_stylebox_override("panel", ks)
+		var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 14); g.add_theme_constant_override("v_separation", 8); kart.add_child(g)
 		var kal: int = max(1, int(ceil((float(sp["bitis"]) - simdi_ms()) / 60000.0)))
-		etiket(v, "%s   ·   %d dk" % [sp["kim"], kal], 28, Color(0.25, 0.17, 0.1))
-		var parca := []
-		for k in sp["istek"]: parca.append("%s %d/%d" % [urun_ad(k), int(min(sahip(k), float(sp["istek"][k]))), int(sp["istek"][k])])
-		etiket(v, ", ".join(parca))
-		etiket(v, "Ödül: %d altın · %d tecrübe" % [int(sp["altin"]), int(sp["xp"])], 26, Color(0.55, 0.4, 0.05))
-		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); v.add_child(h)
+		var sol := VBoxContainer.new(); sol.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sol.add_theme_constant_override("separation", 0); g.add_child(sol)
+		etiket(sol, str(sp["kim"]), 25, Color.html("#4a3218"))
+		etiket(sol, "⏳ %d dk" % kal, 20, Color.html("#c0392b") if kal <= 10 else Color(0.29, 0.2, 0.09, 0.75))
+		var si := HBoxContainer.new(); si.alignment = BoxContainer.ALIGNMENT_END; si.size_flags_vertical = Control.SIZE_SHRINK_CENTER; si.add_theme_constant_override("h_separation", 18); g.add_child(si)
+		for k in sp["istek"]:
+			var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 4); si.add_child(h)
+			h.add_child(urun_ikon(k, 34))
+			var az := sahip(k) < float(sp["istek"][k])
+			etiket(h, "%d/%d" % [int(min(sahip(k), float(sp["istek"][k]))), int(sp["istek"][k])], 26, Color.html("#c0392b") if az else Color.html("#4a3218")).autowrap_mode = TextServer.AUTOWRAP_OFF
+		var so := HBoxContainer.new(); so.add_theme_constant_override("separation", 6); g.add_child(so)
+		so.size_flags_vertical = Control.SIZE_SHRINK_CENTER; so.alignment = BoxContainer.ALIGNMENT_END
+		so.add_child(urun_ikon("altin", 30)); etiket(so, str(int(sp["altin"])), 27, Color.html("#4a3218")).autowrap_mode = TextServer.AUTOWRAP_OFF; etiket(so, "  ⭐%d" % int(sp["xp"]), 22, Color(0.29, 0.2, 0.09, 0.8)).autowrap_mode = TextServer.AUTOWRAP_OFF
+		var sd := HBoxContainer.new(); sd.alignment = BoxContainer.ALIGNMENT_END; sd.size_flags_vertical = Control.SIZE_SHRINK_CENTER; sd.add_theme_constant_override("separation", 12); g.add_child(sd)
 		var id = sp["id"]
-		var bt := Button.new(); bt.text = "Teslim et"; bt.add_theme_font_size_override("font_size", 26); bt.disabled = not ok; bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.pressed.connect(func(): siparis_teslim(id)); h.add_child(bt)
-		var sl := Button.new(); sl.text = "Reddet"; sl.add_theme_font_size_override("font_size", 26); sl.pressed.connect(func(): kayit_v["siparis"] = kayit_v["siparis"].filter(func(x): return x["id"] != id); kayit_yaz_koy(); siparis_ac()); h.add_child(sl)
+		var bt := web_dugme("Teslim et", "#4fa83a" if ok else "#b5c9a8", "#ffffff"); bt.disabled = not ok; bt.pressed.connect(func(): siparis_teslim(id)); sd.add_child(bt)
+		var sl := web_dugme("✕", "#5a4632", "#fff3d6", Vector2(64, 0)); sl.pressed.connect(func(): kayit_v["siparis"] = kayit_v["siparis"].filter(func(x): return x["id"] != id); kayit_yaz_koy(); siparis_ac()); sd.add_child(sl)
 	var son := "Liste dolu; teslim ettikçe yeni müşteri gelir." if kayit_v["siparis"].size() >= siparis_max() else "Sıradaki müşteri %d dk içinde gelir." % max(1, int(ceil((float(kayit_v.get("sipSonraki", simdi_ms())) - simdi_ms()) / 60000.0)))
-	etiket(liste, son, 24, Color(0.45, 0.38, 0.3))
+	var bk := PanelContainer.new(); var bs := StyleBoxFlat.new(); bs.bg_color = Color(1, 0.98, 0.94, 0.6); bs.border_color = Color(0.79, 0.66, 0.41, 0.6); bs.set_border_width_all(4); bs.set_corner_radius_all(26); bs.content_margin_top = 16; bs.content_margin_bottom = 16
+	bk.add_theme_stylebox_override("panel", bs); liste.add_child(bk)
+	var bl := etiket(bk, son, 24, Color(0.29, 0.2, 0.09, 0.6)); bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 # web xpEkle penceresi: "Seviye N!", ödül ve yeni açılanlar
 func seviye_modal(lv: int, odul: int):
 	ses("gorev")

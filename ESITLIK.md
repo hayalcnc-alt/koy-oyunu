@@ -85,4 +85,4 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] İmam etiketi Godot’da da var (konumu rastgele gezintiye göre değişiyor).
 - [x] İmam adı web .adEtiket gibi ekran katmanında yeşil zeminli yuvarlak rozet (kamera 26’dan uzaksa gizli). Gece görüntüsü web’le karşılaştırıldı: pencereler, lambalar ve ay ışığı eşleşiyor.
 - [x] İnşa menüsü web #cekmece gibi: alttan açılan koyu çekmece, “Ne inşa edelim?”, kategori hapları, yatay kaydırılan resimli kartlar (76 kart resmi web’in kendi küçük resimlerinden alındı: ikon/kart), kilitte 🔒 ve “Seviye N”, maliyet ikonlu, yetmeyen kalem kırmızı.
-- [ ] Ambar ve siparişler ekranı web’deki gibi alttan çekmece + ürün ikonları (sıradaki tur).
+- [x] Ambar ve siparişler web .alt çekmecesi gibi: krem alttan panel, ürün ikonları (52 ikon web’in kendi emojilerinden çizildi: ikon/urun), ambar web sırasıyla, koyu “Sat 1” ve turuncu “Hepsi”; sipariş kartında ⏳ süre (10 dk altı kırmızı), ikonlu adetler, altın/⭐, yeşil “Teslim et” ve ✕, altta sıradaki müşteri kutusu.
