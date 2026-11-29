@@ -3126,7 +3126,7 @@ func web_stil(bt: Button):
 	if t.begins_with("Yık") or t.begins_with("Evet, yık"): bg = "#d9503e"; yz = "#ffffff"; kenar = ""
 	elif t.contains("Taşı") or t.contains("Döndür") or t == "Vazgeç": bg = "#6b5a48"; yz = "#fff3d6"; kenar = ""
 	elif t.begins_with("⬆") or t.begins_with("Seviye") or t.contains("Asfalta") or t.contains("asfaltla"): bg = "#eab04a"; yz = "#3b2414"; kenar = ""
-	elif t.begins_with("Otomatik") or t.begins_with("Topla") or t.begins_with("Hasat") or t.begins_with("Ek ") or t.contains("Besle"): bg = "#4fa83a"; yz = "#ffffff"; kenar = ""
+	elif t.begins_with("Otomatik") or t.begins_with("Kendi kendine") or t.begins_with("Topla") or t.begins_with("Hasat") or t.begins_with("Ek ") or t.contains("Besle"): bg = "#4fa83a"; yz = "#ffffff"; kenar = ""
 	var st := StyleBoxFlat.new(); st.bg_color = Color.html(bg); st.set_corner_radius_all(20); st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 10; st.content_margin_bottom = 10
 	if kenar != "": st.border_color = Color.html(kenar); st.set_border_width_all(3)
 	st.shadow_color = Color.html(bg).darkened(0.35) if kenar == "" else Color.html("#a8864c"); st.shadow_offset = Vector2(0, 5)
@@ -3166,7 +3166,7 @@ func ciftlik_eylem(b: Dictionary):
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10)
 	for d in [["Yık", func(): yik_sor(bt_)], ["↔ Taşı", func(): tasi_basla(bt_)], ["↻ Döndür", func(): bina_dondur(bt_)]]:
 		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 25); bt.custom_minimum_size = Vector2(0, 64); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.pressed.connect(d[1]); hb.add_child(bt); web_stil(bt)
-	eylem_kutu.add_child(hb)
+	eylem_kutu.add_child(hb); hb.set_meta("yik_satir", true)
 	if b.get("insa") != null:
 		var ins: Dictionary = b["insa"]
 		var pb := ProgressBar.new(); pb.max_value = float(ins["top"]); pb.value = float(ins["t"]); pb.show_percentage = false; pb.custom_minimum_size = Vector2(0, 26); eylem_kutu.add_child(pb)
@@ -3300,13 +3300,12 @@ func girdi_yazi(g: Dictionary) -> String:
 	for k in g: l.append("%d %s" % [int(g[k]), {"odun": "odun", "tas": "taş", "altin": "altın"}.get(k, urun_ad(k).to_lower())])
 	return " + ".join(l)
 func uretim_eylem(b: Dictionary, klv: int):
-	# web TARIF: girdileri harca, sıraya koy; süresi dolanı topla (sıra en çok 2+lv)
+	# web TARIF paneli: her tarif krem kart (ürün ikonu, ad, süre, girdi ikonları, yeşil "Üret"); altında sıra kutucukları
 	if not b.get("kuyruk") is Array: b["kuyruk"] = []
 	var t := simdi_ms(); var hazir := 0
 	for q in b["kuyruk"]:
 		if float(q["bit"]) <= t: hazir += 1
 	var kmax := 2 + int(b.get("lv", 1))
-	eylem_dugme("Sıra: %d / %d   ·   Hazır: %d" % [b["kuyruk"].size(), kmax, hazir], func(): pass, false)
 	if hazir > 0: eylem_dugme("Topla (%d ürün)" % hazir, func(): uretim_topla(b))
 	for r in VERI["tarif"][b["tip"]]:
 		if int(r.get("lv", 0)) > klv: continue
@@ -3314,7 +3313,36 @@ func uretim_eylem(b: Dictionary, klv: int):
 		for k in r["girdi"]:
 			if sahip(k) < float(r["girdi"][k]): yeter_ = false
 		var rr: Dictionary = r
-		eylem_dugme("%s ← %s · %s" % [urun_ad(r["urun"]), girdi_yazi(r["girdi"]), sure_yazi(int(r["sure"]))], func(): uretim_ekle(b, rr), yeter_ and b["kuyruk"].size() < kmax)
+		var kart := PanelContainer.new(); var ks := StyleBoxFlat.new(); ks.bg_color = Color.html("#fffaf0"); ks.border_color = Color.html("#c9a868"); ks.set_border_width_all(3); ks.set_corner_radius_all(22)
+		ks.content_margin_left = 16; ks.content_margin_right = 12; ks.content_margin_top = 8; ks.content_margin_bottom = 8; kart.add_theme_stylebox_override("panel", ks); eylem_kutu.add_child(kart)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); kart.add_child(h)
+		h.add_child(urun_ikon(r["urun"], 40))
+		var ad := etiket(h, urun_ad(r["urun"]), 28, Color.html("#4a3218")); ad.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var sn := int(r["sure"]); var su := etiket(h, "%d:%02d" % [sn / 60, sn % 60], 20, Color(0.29, 0.2, 0.09, 0.75)); su.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var ara := Control.new(); ara.custom_minimum_size = Vector2(14, 0); h.add_child(ara)
+		for k in r["girdi"]:
+			h.add_child(urun_ikon(k, 30))
+			var gl := etiket(h, str(int(r["girdi"][k])), 26, Color.html("#4a3218") if sahip(k) >= float(r["girdi"][k]) else Color.html("#c0392b")); gl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var bos := Control.new(); bos.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(bos)
+		var ok: bool = yeter_ and b["kuyruk"].size() < kmax
+		var ub := web_dugme("Üret", "#4fa83a" if ok else "#b5c9a8", "#ffffff"); ub.disabled = not ok; ub.pressed.connect(func(): uretim_ekle(b, rr)); h.add_child(ub)
+	# sıra kutucukları: ilk üründe kalan süre ve ilerleme çubuğu, gerisi "Sırada", boş yerler soluk
+	var sh := HBoxContainer.new(); sh.add_theme_constant_override("separation", 12); eylem_kutu.add_child(sh)
+	for i in kmax:
+		var kt := PanelContainer.new(); kt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; kt.custom_minimum_size = Vector2(0, 96)
+		var ts := StyleBoxFlat.new(); ts.bg_color = Color.html("#fffaf0") if i < b["kuyruk"].size() else Color(1, 0.98, 0.94, 0.45); ts.border_color = Color.html("#c9a868"); ts.set_border_width_all(3); ts.set_corner_radius_all(20)
+		kt.add_theme_stylebox_override("panel", ts); sh.add_child(kt)
+		var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 0); kt.add_child(v)
+		if i < b["kuyruk"].size():
+			var q: Dictionary = b["kuyruk"][i]
+			var ik := urun_ikon(q["u"], 38); ik.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; v.add_child(ik)
+			var kal := int(ceil((float(q["bit"]) - t) / 1000.0))
+			var yz := "Hazır" if kal <= 0 else ("%dsn" % kal if i == 0 or float(q["bas"]) <= t else "Sırada")
+			var l := etiket(v, yz, 21, Color.html("#4a3218")); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.autowrap_mode = TextServer.AUTOWRAP_OFF
+			if kal > 0 and float(q["bas"]) <= t:
+				var pb := ColorRect.new(); pb.color = Color.html("#4fa83a"); pb.custom_minimum_size = Vector2(0, 6)
+				var oran: float = clamp((t - float(q["bas"])) / max(1.0, float(q["bit"]) - float(q["bas"])), 0.0, 1.0)
+				pb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; pb.custom_minimum_size.x = 180 * oran; v.add_child(pb)
 func uretim_ekle(b: Dictionary, r: Dictionary):
 	for k in r["girdi"]: harca(k, float(r["girdi"][k]))
 	var son := simdi_ms()
@@ -3470,7 +3498,7 @@ func topla_eylem(b: Dictionary):
 		else: etiket(eylem_kutu, "Meyveler olgunlaşıyor: %s" % sure_yazi(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
 	if VERI["tarif"].has(t) or VERI["hayvan"].has(t) or VERI.get("topla", {}).has(t) or VERI.get("agac", {}).has(t) or t == "tarla":
 		var kapali: bool = b.get("otoKapali", false) == true
-		eylem_dugme("Otomatik: %s" % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
+		eylem_dugme(("Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else "Otomatik: %s") % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
 func mesaide() -> bool: var h := oyun_saati(); return h >= 8 and h < 18
 # web otoUretim: işçisi olan atölye boş sırasını doldurur, hayvanlar ambardaki yemle beslenir (yedek bırakılır)
 var _oto_sira := {}
@@ -5859,11 +5887,16 @@ func bina_goster(b: Dictionary):
 	var bb: Dictionary = BINA_BILGI.get(b["tip"], {"ad": b["tip"], "acik": "", "maxlv": 1})
 	var lv := int(b.get("lv", 1)); var ml := max_lv(b)
 	var yildiz := ""
-	if ml > 1: yildiz = "   " + "★".repeat(min(lv, 6)) + "☆".repeat(max(0, min(ml, 6) - lv))
+	if ml > 1: yildiz = ("   Sv %d/%d" % [lv, ml]) if ev_mi(b["tip"]) else "   " + "★".repeat(min(lv, 6)) + "☆".repeat(max(0, min(ml, 6) - lv))
 	bilgi_baslik.text = str(bb["ad"]) + yildiz
 	bilgi_yazi.text = str(bb["acik"])
 	secili_b = b
 	ciftlik_eylem(b)
+	# web gibi: Yık/Taşı/Döndür satırı ve seviye düğmesi panelin en altında
+	for c in eylem_kutu.get_children():
+		if c.has_meta("yik_satir"): eylem_kutu.move_child(c, -1)
+	for c in eylem_kutu.get_children():
+		if c is Button and (c as Button).text.begins_with("⬆"): eylem_kutu.move_child(c, -1)
 	bilgi_panel.visible = true
 	call_deferred("bilgi_boyut"); get_tree().create_timer(0.05).timeout.connect(bilgi_boyut)  # yazılar sarıldıktan sonra yeniden ölç
 
