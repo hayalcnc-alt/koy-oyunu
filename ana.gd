@@ -5704,6 +5704,7 @@ func ayar_ac():
 		["Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
 			kayit_v["rehberKapali"] = not (kayit_v.get("rehberKapali", false) == true); kayit_yaz_koy(); rehber_guncelle(), true],
 		["Grafik kalitesi", func(): kalite_menu(), true],
+		["Dereyi taşı", func(): dere_ciz_basla()],
 		["Kamerayı ortala", func(): hedef = Vector3.ZERO; mesafe = 17.0; kamera_guncelle(), true],
 		["Köy kodu ve bulut yedeği", func(): modal_ac("Köy kodu", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılabiliyor."], [["Tamam", func(): pass]]), true],
 		["Kapat", func(): pass]])
@@ -5858,7 +5859,7 @@ func rehber_guncelle():
 		var d := web_dugme("", "#4fa83a", "#ffffff"); d.name = "dug"; d.add_theme_font_size_override("font_size", 24); h2.add_child(d)
 		d.pressed.connect(rehber_dugme)
 		rehber_kart.resized.connect(func(): (rehber_kart.get_node("kuyruk") as Polygon2D).position = Vector2(0, rehber_kart.size.y - 2))
-	var gizli: bool = kayit_v.is_empty() or (insa_panel != null and is_instance_valid(insa_panel)) or bilgi_panel.visible or hayalet != null or kayit_v.get("rehberKapali", false) == true
+	var gizli: bool = kayit_v.is_empty() or not dere_ciz.is_empty() or (insa_panel != null and is_instance_valid(insa_panel)) or bilgi_panel.visible or hayalet != null or kayit_v.get("rehberKapali", false) == true
 	if gizli:
 		rehber_kart.visible = false; return
 	var l := rehber_adaylar()
@@ -5972,6 +5973,7 @@ func dokunma_sec(ekran: Vector2):
 	var t := -o.y / d.y; if t < 0: return
 	var p := o + d * t
 	var x := int(floor(p.x + YARI)); var z := int(floor(p.z + YARI))
+	if not dere_ciz.is_empty(): dere_nokta(x, z); return
 	if hayalet: var bx: int = BOY.get(secili_tip, 1); hayalet_tasi(Vector2i(x - (bx - 1) / 2, z - (bx - 1) / 2)); return
 	var b = karo_bina.get(z * WN + x)
 	if b == null: b = ek_bul(x, z, "lamba")
@@ -6496,6 +6498,16 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare == 12:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--deretest="):
+				dere_ciz_basla(); var pl: PackedStringArray = a.substr(11).split(";")
+				for pq in pl: var xy := pq.split(","); dere_nokta(int(xy[0]), int(xy[1]))
+				print("DERE yol ", dere_hesap()); hedef = karo_poz(int(dere_ciz["noktalar"][0])); kamera_guncelle()
+	if kare == 20 and OS.get_cmdline_user_args().has("--dereuygula") and not dere_ciz.is_empty():
+		var ir = kayit_v.get("irmak")
+		if not (ir is Dictionary and ir.get("yol") is Array and (ir["yol"] as Array).size() > 0 and int(ir["yol"][0]) == int(dere_ciz["noktalar"][0])): dere_uygula()
+		else: dere_bitir()
 	if kare == 12 and OS.get_cmdline_user_args().has("--seviye"): seviye_modal(28, 280)
 	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
 	if kare == 12 and OS.get_cmdline_user_args().has("--hesap"):
@@ -7129,3 +7141,114 @@ func kalite_menu():
 		kalite_uygula("yuksek" if k == "oto" else k); bildir("Grafik: " + ("Otomatik" if k == "oto" else str(KALITE[k]["ad"])))
 	modal_ac("Grafik kalitesi", ["Oyun kasıyorsa Düşük seç. Otomatik, telefon zorlanınca kaliteyi kendisi düşürür."], [
 		[s.call("oto"), func(): sec.call("oto")], [s.call("yuksek"), func(): sec.call("yuksek"), true], [s.call("orta"), func(): sec.call("orta"), true], [s.call("dusuk"), func(): sec.call("dusuk"), true]])
+# --- web dereCizBasla/dereNokta/dereHesap/dereUygula: oyuncu derenin yeni yatağını çizer; dere son noktadan denize akar
+var dere_ciz := {}
+var _dere_bar: PanelContainer = null
+var _dere_g: Node3D = null
+func dere_gecer(i: int) -> bool:
+	var t := int(arazi_t[i])
+	if not (t >= 1 and t <= 4): return false
+	var b = karo_bina.get(i)
+	return b == null or b["tip"] in ["cit", "lamba"]
+func dere_yolu(ax: int, az: int, bx: int, bz: int, denize := false):
+	# 4 komşulu en kısa yol (binaların ve dağın etrafından); web ile aynı maliyet: çayır/dere 1, orman/kaya 1.6
+	var R := 40; var x0: int = max(0, min(ax, bx) - R); var z0: int = max(0, min(az, bz) - R); var x1: int = min(WN - 1, max(ax, bx) + R); var z1: int = min(WN - 1, max(az, bz) + R)
+	var g := {}; var ata := {}; var s0 := az * WN + ax; var hd := -1 if denize else bz * WN + bx
+	g[s0] = 0.0; var q := [[0.0, s0]]; var son := -1; var say := 0
+	while not q.is_empty() and say < 20000:
+		say += 1
+		var m := 0
+		for j in range(1, q.size()):
+			if q[j][0] < q[m][0]: m = j
+		var e: Array = q[m]; q.remove_at(m); var d: float = e[0]; var c: int = e[1]
+		if d > float(g.get(c, INF)): continue
+		if c == hd or (denize and int(arazi_t[c]) == 0): son = c; break
+		var cx := c % WN; var cz := c / WN
+		for dd in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var nx: int = cx + dd[0]; var nz: int = cz + dd[1]
+			if nx < x0 or nz < z0 or nx > x1 or nz > z1: continue
+			var ni := nz * WN + nx
+			if not (ni == hd or (denize and int(arazi_t[ni]) == 0) or dere_gecer(ni)): continue
+			var nd := d + (1.0 if int(arazi_t[ni]) in [1, 4] else 1.6)
+			if nd < float(g.get(ni, INF)): g[ni] = nd; ata[ni] = c; q.append([nd, ni])
+	if son < 0: return null
+	var l := []; var c2 := son
+	while true:
+		if int(arazi_t[c2]) != 0: l.push_front(c2)
+		if c2 == s0 or not ata.has(c2): break
+		c2 = ata[c2]
+	return l
+func dere_hesap():
+	var n: Array = dere_ciz.get("noktalar", [])
+	if n.is_empty(): return []
+	var yol := [n[0]]
+	for k in range(1, n.size()):
+		var p = dere_yolu(int(n[k - 1]) % WN, int(n[k - 1]) / WN, int(n[k]) % WN, int(n[k]) / WN)
+		if p == null: return null
+		yol += (p as Array).slice(1)
+	var sn: int = yol[-1]; var dz = dere_yolu(sn % WN, sn / WN, 0, 0, true)
+	if dz != null: yol += (dz as Array).slice(1)
+	var tek := []
+	for v in yol:
+		if not v in tek: tek.append(v)
+	return tek
+func dere_onizle():
+	if _dere_g: _dere_g.queue_free(); _dere_g = null
+	if dere_ciz.is_empty(): return
+	_dere_g = Node3D.new(); add_child(_dere_g)
+	var yol = dere_hesap(); if yol == null: yol = []
+	var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.albedo_color = Color(0.25, 0.6, 0.95, 0.55)
+	var q := PlaneMesh.new(); q.size = Vector2(0.92, 0.92); q.material = mt
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = q; mm.instance_count = (yol as Array).size()
+	for j in (yol as Array).size(): mm.set_instance_transform(j, Transform3D(Basis(), karo_poz(int(yol[j])) + Vector3(0, 0.05, 0)))
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _dere_g.add_child(mi)
+	var nm := StandardMaterial3D.new(); nm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; nm.albedo_color = Color(1, 1, 1)
+	for i in dere_ciz["noktalar"]:
+		var cy := CylinderMesh.new(); cy.top_radius = 0.28; cy.bottom_radius = 0.28; cy.height = 0.02; cy.radial_segments = 16; cy.material = nm
+		var c := MeshInstance3D.new(); c.mesh = cy; c.position = karo_poz(int(i)) + Vector3(0, 0.07, 0); _dere_g.add_child(c)
+	if _dere_bar: (_dere_bar.find_child("bilgi", true, false) as Label).text = ("%d nokta · %d kare dere (denize kadar)" % [dere_ciz["noktalar"].size(), (yol as Array).size()]) if dere_ciz["noktalar"].size() > 0 else "Derenin başlayacağı yere dokun, sonra geçeceği yerlere sırayla dokun."
+func dere_ciz_basla():
+	if insa_panel: insa_panel.queue_free(); insa_panel = null
+	bilgi_panel.visible = false; dere_ciz = {"noktalar": []}
+	if _dere_bar == null:
+		_dere_bar = PanelContainer.new(); _dere_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); _dere_bar.offset_bottom = -24; _dere_bar.offset_left = 16; _dere_bar.offset_right = -16; _dere_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		var st := StyleBoxFlat.new(); st.bg_color = Color.html("#efe0bc"); st.border_color = Color.html("#b9862a"); st.set_border_width_all(4); st.set_corner_radius_all(26); st.content_margin_left = 20; st.content_margin_right = 20; st.content_margin_top = 14; st.content_margin_bottom = 14
+		_dere_bar.add_theme_stylebox_override("panel", st); _kok_cl.add_child(_dere_bar); _dere_bar.z_index = 40
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 8); _dere_bar.add_child(v)
+		etiket(v, "Dereyi taşı", 30, Color.html("#4a3218"))
+		var bl := etiket(v, "", 22, Color(0.29, 0.2, 0.09, 0.85)); bl.name = "bilgi"
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); v.add_child(h)
+		for d in [["↶ Geri", "#6b5a48", func(): if not dere_ciz.is_empty() and dere_ciz["noktalar"].size() > 0: dere_ciz["noktalar"].pop_back(); dere_onizle()], ["✕", "#d9503e", func(): dere_bitir()], ["Tamam", "#4fa83a", func(): dere_uygula()]]:
+			var b := web_dugme(d[0], d[1], "#ffffff"); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 70; b.pressed.connect(d[2]); h.add_child(b)
+	_dere_bar.visible = true; dere_onizle(); rehber_guncelle(); bildir("Derenin geçeceği yerlere sırayla dokun; dere son noktadan denize akar.")
+func dere_nokta(x: int, z: int):
+	if x < 0 or z < 0 or x >= WN or z >= WN: return
+	var i := z * WN + x
+	if int(arazi_t[i]) in [0, 5]: bildir("Denize ya da dağa olmaz"); return
+	if not dere_gecer(i): bildir("Binanın üstüne olmaz"); return
+	dere_ciz["noktalar"].append(i)
+	if dere_hesap() == null: dere_ciz["noktalar"].pop_back(); bildir("Buraya yol bulunamadı, binaların arasından geçemiyor"); return
+	ses("tik"); dere_onizle()
+func dere_bitir():
+	dere_ciz = {}
+	if _dere_g: _dere_g.queue_free(); _dere_g = null
+	if _dere_bar: _dere_bar.visible = false
+func dere_uygula():
+	var yol = dere_hesap() if not dere_ciz.is_empty() else null
+	if yol == null or (yol as Array).size() < 3: bildir("En az bir nokta koy"); return
+	var yeni := {}
+	for i in yol: yeni[int(i)] = true
+	for i in WN * WN:
+		if int(arazi_t[i]) == 4 and not yeni.has(i): arazi_t[i] = 1   # eski yatak çayır olur
+	var kop: Array = kayit_v["b"].filter(func(b): return b["tip"] == "kopru" and not yeni.has(int(b["z"]) * WN + int(b["x"])))
+	for b in kop: kayit_v["b"].erase(b)
+	if kop.size() > 0: kayit_v["res"]["odun"] = float(kayit_v["res"].get("odun", 0)) + kop.size() * 12
+	for i in yol:
+		arazi_t[int(i)] = 4
+		if kayit_v.get("k") is Dictionary: (kayit_v["k"] as Dictionary).erase(str(i))
+	kayit_v["t"] = arazi_t; kayit_v["irmak"] = {"yol": yol, "golet": [], "selale": null}
+	kayit_yaz_koy()
+	bildir("Dere yeni yatağına aktı!" + ((" Kuruda kalan %d köprü söküldü, odunu geri geldi." % kop.size()) if kop.size() > 0 else ""))
+	dere_bitir()
+	if kayit_adi == "ornek": get_tree().call_deferred("reload_current_scene")  # arazi ve dere ağı kayıttan yeniden kurulur
+	else: print("DERE uygulandı ", (yol as Array).size(), " kare (test kaydı, yeniden kurulmadı)")
