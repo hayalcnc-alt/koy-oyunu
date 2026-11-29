@@ -2683,16 +2683,18 @@ func arayuz_kur():
 		elif d[0] == "Döndür": bt.pressed.connect(func(): hayalet_rot = (hayalet_rot + 1) % 4; hayalet_tasi(hayalet_karo))
 		else: bt.pressed.connect(yerlestir_onay)
 	# bina bilgi paneli (dokununca alttan açılır)
-	bilgi_panel = PanelContainer.new(); bilgi_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); bilgi_panel.offset_top = -720; bilgi_panel.offset_bottom = -170; bilgi_panel.offset_left = 16; bilgi_panel.offset_right = -16; bilgi_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bilgi_panel.add_theme_stylebox_override("panel", kutu_stil(Color(1.0, 0.97, 0.9, 0.97), 26)); bilgi_panel.visible = false; cl.add_child(bilgi_panel)
+	bilgi_panel = PanelContainer.new(); bilgi_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); bilgi_panel.offset_top = -720; bilgi_panel.offset_bottom = 0; bilgi_panel.offset_left = 0; bilgi_panel.offset_right = 0; bilgi_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var bps := StyleBoxFlat.new(); bps.bg_color = Color.html("#efe0bc"); bps.corner_radius_top_left = 36; bps.corner_radius_top_right = 36; bps.border_width_top = 6; bps.border_color = Color.html("#b9862a")
+	bps.content_margin_left = 26; bps.content_margin_right = 26; bps.content_margin_top = 24; bps.content_margin_bottom = 40; bps.shadow_color = Color(0, 0, 0, 0.35); bps.shadow_size = 20
+	bilgi_panel.add_theme_stylebox_override("panel", bps); bilgi_panel.offset_bottom = 0; bilgi_panel.visible = false; cl.add_child(bilgi_panel)
 	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); bilgi_panel.add_child(vb)
 	var ust := HBoxContainer.new(); vb.add_child(ust)
-	bilgi_baslik = Label.new(); bilgi_baslik.add_theme_font_size_override("font_size", 40); bilgi_baslik.add_theme_color_override("font_color", Color(0.25, 0.17, 0.1)); bilgi_baslik.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ust.add_child(bilgi_baslik)
-	var kapat := Button.new(); kapat.text = " X "; kapat.add_theme_font_size_override("font_size", 32); kapat.pressed.connect(func(): bilgi_panel.visible = false); ust.add_child(kapat)
+	bilgi_baslik = Label.new(); bilgi_baslik.add_theme_font_size_override("font_size", 36); bilgi_baslik.add_theme_color_override("font_color", Color.html("#4a3218")); bilgi_baslik.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ust.add_child(bilgi_baslik)
+	var kapat := web_dugme("✕", "#d9c49a", "#4a3218", Vector2(66, 66)); kapat.add_theme_font_size_override("font_size", 30); kapat.pressed.connect(func(): bilgi_panel.visible = false); ust.add_child(kapat)
 	# uzun içerik (muhtarlık, belediye…) kaydırılır; panel içerik kadar büyür, en çok ekranın %55'i
 	bilgi_kaydir = ScrollContainer.new(); bilgi_kaydir.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; vb.add_child(bilgi_kaydir)
 	var ic := VBoxContainer.new(); ic.add_theme_constant_override("separation", 12); ic.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bilgi_kaydir.add_child(ic)
-	bilgi_yazi = Label.new(); bilgi_yazi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; bilgi_yazi.add_theme_font_size_override("font_size", 28); bilgi_yazi.add_theme_color_override("font_color", Color(0.3, 0.24, 0.18)); ic.add_child(bilgi_yazi)
+	bilgi_yazi = Label.new(); bilgi_yazi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; bilgi_yazi.add_theme_font_size_override("font_size", 24); bilgi_yazi.add_theme_color_override("font_color", Color(0.29, 0.2, 0.09, 0.85)); ic.add_child(bilgi_yazi)
 	eylem_kutu = VBoxContainer.new(); eylem_kutu.add_theme_constant_override("separation", 8); ic.add_child(eylem_kutu)
 
 # --- İNŞA: liste → yerleştirme önizlemesi → onay; kaynak düşülür, köy kaydedilir
@@ -3117,7 +3119,23 @@ func env_ekle(k: String, n: int):
 func urun_ad(k: String) -> String: return str(VERI.get("urun", {}).get(k, {}).get("ad", k))
 var eylem_kutu: VBoxContainer
 func eylem_dugme(yazi: String, f: Callable, acik := true):
-	var bt := Button.new(); bt.text = yazi; bt.add_theme_font_size_override("font_size", 25); bt.clip_text = true; bt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; bt.custom_minimum_size = Vector2(0, 52); bt.disabled = not acik; bt.pressed.connect(f); eylem_kutu.add_child(bt)
+	var bt := Button.new(); bt.text = yazi; bt.add_theme_font_size_override("font_size", 25); bt.clip_text = true; bt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; bt.custom_minimum_size = Vector2(0, 56); bt.disabled = not acik; bt.pressed.connect(f); eylem_kutu.add_child(bt); web_stil(bt)
+# web düğme renkleri: Yık kırmızı, Taşı/Döndür koyu, seviye altın, otomatik/teslim yeşil, gerisi krem kart
+func web_stil(bt: Button):
+	var t := bt.text; var bg := "#fffaf0"; var yz := "#4a3218"; var kenar := "#c9a868"
+	if t.begins_with("Yık") or t.begins_with("Evet, yık"): bg = "#d9503e"; yz = "#ffffff"; kenar = ""
+	elif t.contains("Taşı") or t.contains("Döndür") or t == "Vazgeç": bg = "#6b5a48"; yz = "#fff3d6"; kenar = ""
+	elif t.begins_with("⬆") or t.begins_with("Seviye") or t.contains("Asfalta") or t.contains("asfaltla"): bg = "#eab04a"; yz = "#3b2414"; kenar = ""
+	elif t.begins_with("Otomatik") or t.begins_with("Topla") or t.begins_with("Hasat") or t.begins_with("Ek ") or t.contains("Besle"): bg = "#4fa83a"; yz = "#ffffff"; kenar = ""
+	var st := StyleBoxFlat.new(); st.bg_color = Color.html(bg); st.set_corner_radius_all(20); st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 10; st.content_margin_bottom = 10
+	if kenar != "": st.border_color = Color.html(kenar); st.set_border_width_all(3)
+	st.shadow_color = Color.html(bg).darkened(0.35) if kenar == "" else Color.html("#a8864c"); st.shadow_offset = Vector2(0, 5)
+	var st2: StyleBoxFlat = st.duplicate(); st2.bg_color = Color.html(bg).darkened(0.1)
+	var dis: StyleBoxFlat = st.duplicate(); dis.bg_color = Color(Color.html(bg), 0.55); dis.shadow_offset = Vector2.ZERO
+	for d in ["normal", "hover", "focus"]: bt.add_theme_stylebox_override(d, st)
+	bt.add_theme_stylebox_override("pressed", st2); bt.add_theme_stylebox_override("disabled", dis)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: bt.add_theme_color_override(c, Color.html(yz))
+	bt.add_theme_color_override("font_disabled_color", Color(Color.html(yz), 0.75))
 func ciftlik_eylem(b: Dictionary):
 	for c in eylem_kutu.get_children(): c.queue_free()
 	var klv := int(kayit_v.get("lv", 1) if kayit_v.get("lv") != null else 1)
@@ -3147,7 +3165,7 @@ func ciftlik_eylem(b: Dictionary):
 	var bt_: Dictionary = b
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10)
 	for d in [["Yık", func(): yik_sor(bt_)], ["↔ Taşı", func(): tasi_basla(bt_)], ["↻ Döndür", func(): bina_dondur(bt_)]]:
-		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 25); bt.custom_minimum_size = Vector2(0, 52); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.pressed.connect(d[1]); hb.add_child(bt)
+		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 25); bt.custom_minimum_size = Vector2(0, 64); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.pressed.connect(d[1]); hb.add_child(bt); web_stil(bt)
 	eylem_kutu.add_child(hb)
 	if b.get("insa") != null:
 		var ins: Dictionary = b["insa"]
@@ -4025,7 +4043,7 @@ func isci_eylem(b: Dictionary):
 	var l := etiket(h, "İşçi: %d%s" % [c, ("  (%d istendi)" % ist) if c < ist else ""], 28, Color(0.25, 0.17, 0.1)); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bk := b
 	for d in [["−", -1], ["+", 1]]:
-		var bt := Button.new(); bt.text = "  %s  " % d[0]; bt.add_theme_font_size_override("font_size", 30); var yon: int = d[1]
+		var bt := web_dugme(d[0], "#6b5a48" if d[1] < 0 else "#4fa83a", "#ffffff", Vector2(64, 64)); bt.add_theme_font_size_override("font_size", 30); var yon: int = d[1]
 		bt.disabled = (ist <= 0) if yon < 0 else (ist >= isci_max(b))
 		bt.pressed.connect(func(): isci_degis(bk, yon)); h.add_child(bt)
 	etiket(eylem_kutu, "Boştaki köylü: %d · En çok %d işçi. İşçi arttıkça üretim hızlanır." % [bos, isci_max(b)], 22, Color(0.45, 0.38, 0.3))
@@ -5854,7 +5872,7 @@ func bilgi_boyut():
 	var ic: Control = bilgi_kaydir.get_child(0)
 	var en: float = get_viewport().get_visible_rect().size.y * 0.55
 	bilgi_kaydir.custom_minimum_size.y = min(ic.size.y if ic.size.y > 0 else ic.get_combined_minimum_size().y, en)
-	bilgi_panel.offset_left = 16; bilgi_panel.offset_right = -16
+	bilgi_panel.offset_left = 0; bilgi_panel.offset_right = 0; bilgi_panel.offset_bottom = 0
 	bilgi_panel.offset_top = bilgi_panel.offset_bottom - bilgi_panel.get_combined_minimum_size().y
 var _dokunma_bas := Vector2.ZERO
 var _surukledi := false
