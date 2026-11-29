@@ -47,6 +47,7 @@ var kayit_adi := "ornek"
 var hedef_arg := Vector3.ZERO
 
 func _ready():
+	call_deferred("kalite_yukle")
 	for a_ in OS.get_cmdline_user_args():
 		if a_.begins_with("--binektest="): _bt_ad = a_.substr(12); _bt_on = true
 	for a in OS.get_cmdline_user_args():
@@ -5702,6 +5703,7 @@ func ayar_ac():
 			bildir("Hazır ürünleri artık köylüler toplayıp ambara taşıyacak" if kayit_v["otoTopla"] else "Hazır ürünleri sen toplayacaksın"), true],
 		["Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
 			kayit_v["rehberKapali"] = not (kayit_v.get("rehberKapali", false) == true); kayit_yaz_koy(); rehber_guncelle(), true],
+		["Grafik kalitesi", func(): kalite_menu(), true],
 		["Kamerayı ortala", func(): hedef = Vector3.ZERO; mesafe = 17.0; kamera_guncelle(), true],
 		["Köy kodu ve bulut yedeği", func(): modal_ac("Köy kodu", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılabiliyor."], [["Tamam", func(): pass]]), true],
 		["Kapat", func(): pass]])
@@ -6308,6 +6310,7 @@ var _perf_n := 0
 var lamba_yer := []
 var lamba_hale: MultiMeshInstance3D
 func _process(dt):
+	kalite_adim(dt)
 	_isik_say -= dt
 	if _isik_say <= 0:
 		var tk0 := Time.get_ticks_usec()
@@ -7094,3 +7097,35 @@ func goc_pencere():
 	var ek: Array = m["eksik"]
 	if not ek.is_empty(): sat.append("Kurulursa daha çok aile gelir: " + " · ".join(ek.slice(0, 5).map(func(x): return str(x[2]))))
 	modal_ac("Gelen ve giden aileler", sat, [["Tamam", func(): pass, "gri"]], "kamyon")
+# web kaliteMenu/kaliteUygula: Otomatik / Yüksek / Orta / Düşük — çözünürlük ölçeği ve gölge haritası; seçim cihaza yazılır (köy kaydına değil, web'de de localStorage'da)
+const KALITE := {"yuksek": {"ad": "Yüksek", "olcek": 1.0, "golge": 2048}, "orta": {"ad": "Orta", "olcek": 0.75, "golge": 1024}, "dusuk": {"ad": "Düşük", "olcek": 0.55, "golge": 1024}}
+var kalite_secim := "oto"
+var kalite_akt := "yuksek"
+var _fps_t := 0.0
+var _fps_n := 0
+func kalite_yukle():
+	var f := FileAccess.open("user://ayar.json", FileAccess.READ)
+	if f:
+		var d = JSON.parse_string(f.get_as_text())
+		if d is Dictionary and d.get("kalite") in ["oto", "yuksek", "orta", "dusuk"]: kalite_secim = d["kalite"]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--kalite="): kalite_secim = a.substr(9)
+	kalite_uygula("yuksek" if kalite_secim == "oto" else kalite_secim)
+func kalite_uygula(k: String):
+	kalite_akt = k; var q: Dictionary = KALITE[k]
+	get_viewport().scaling_3d_scale = float(q["olcek"])
+	RenderingServer.directional_shadow_atlas_set_size(int(q["golge"]), true)
+func kalite_adim(dt: float):
+	if kalite_secim != "oto" or kalite_akt == "dusuk": return
+	_fps_t += dt; _fps_n += 1
+	if _fps_t >= 3.0:
+		var fps := _fps_n / _fps_t; _fps_t = 0.0; _fps_n = 0
+		if fps < 40 and Engine.get_process_frames() > 300: kalite_uygula("orta" if kalite_akt == "yuksek" else "dusuk")
+func kalite_menu():
+	var s := func(k: String) -> String: return ("✓ " if kalite_secim == k else "") + ("Otomatik (şu an %s)" % KALITE[kalite_akt]["ad"] if k == "oto" else str(KALITE[k]["ad"]))
+	var sec := func(k: String):
+		kalite_secim = k
+		var f := FileAccess.open("user://ayar.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify({"kalite": k}))
+		kalite_uygula("yuksek" if k == "oto" else k); bildir("Grafik: " + ("Otomatik" if k == "oto" else str(KALITE[k]["ad"])))
+	modal_ac("Grafik kalitesi", ["Oyun kasıyorsa Düşük seç. Otomatik, telefon zorlanınca kaliteyi kendisi düşürür."], [
+		[s.call("oto"), func(): sec.call("oto")], [s.call("yuksek"), func(): sec.call("yuksek"), true], [s.call("orta"), func(): sec.call("orta"), true], [s.call("dusuk"), func(): sec.call("dusuk"), true]])
