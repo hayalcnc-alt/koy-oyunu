@@ -6053,6 +6053,7 @@ func gun_isigi():
 	# web'deki gibi gece renkler solar, mavimsi ay ışığı (yeşiller parlamasın)
 	ortam_e.adjustment_saturation = lerp(1.3, 0.85, gece); ortam_e.adjustment_brightness = lerp(0.92, 0.92, gece)
 	if lamba_hale: lamba_hale.visible = gece > 0.1
+	lamba_isik_adim(gece)
 	# geceleri pencereler ve sokak lambaları yanar
 	for hx in ["26343a", "ffd98a"]:
 		if _malz.has(hx):
@@ -6436,3 +6437,19 @@ func fen_adim(dt: float):
 	else: var t := fen_iz(e, 0.8); k.poz = t[0]; k.gr.rotation.y = t[1]
 	k.gr.position = Vector3(k.poz.x, 0.035, k.poz.z)
 	var ts := fen_iz(e, 0.75 + sin(Time.get_ticks_msec() * 0.0009) * 0.18 if e.faz == "calis" else 1.6); s.poz = ts[0]; s.gr.rotation.y = ts[1]; s.gr.position = Vector3(s.poz.x, 0.035, s.poz.z)
+# --- web lambaIsikAdim: kameraya en yakın 4 sokak lambası geceleri yere gerçek sıcak ışık düşürür
+var lamba_isiklar := []
+func lamba_isik_adim(gece: float):
+	if lamba_isiklar.is_empty():
+		for k in 4:
+			var L := OmniLight3D.new(); L.light_color = Color.html("#ffc27a"); L.omni_range = 4.5; L.omni_attenuation = 1.5; L.shadow_enabled = false; L.visible = false; add_child(L); lamba_isiklar.append(L)
+	var l := []
+	if gece > 0.15:
+		for p in lamba_yer:
+			var d: float = Vector2(p.x - hedef.x, p.z - hedef.z).length_squared()
+			if l.size() < 4: l.append([d, p]); l.sort_custom(func(a, b): return a[0] < b[0])
+			elif d < l[3][0]: l[3] = [d, p]; l.sort_custom(func(a, b): return a[0] < b[0])
+	for k in 4:
+		var L: OmniLight3D = lamba_isiklar[k]
+		if k < l.size(): L.visible = true; L.position = Vector3(l[k][1].x, 0.7, l[k][1].z); L.light_energy = 1.2 * gece
+		else: L.visible = false
