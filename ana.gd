@@ -119,22 +119,27 @@ func web_kaydi_ciz(ad: String):
 	irmak_egri_kur(v); var bant := irmak_bant(t); irmak_bant_k = bant
 	# kara karoları tek ağda; deniz düz su; dere (4) suyla; derenin çevresi oyulmuş yatak (irmak_yatak)
 	if _perf_yuk: _yo += "%s %d  " % ["dere_bant", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# karo başına iki üçgen; diziler doğrudan kurulur (SurfaceTool ile köşe köşe eklemek yüklemeyi yavaşlatıyordu, ağ aynı)
+	var kv := PackedVector3Array(); var kn := PackedVector3Array(); var kc := PackedColorArray()
 	for z in WN:
 		for x in WN:
 			var k := int(t[z * WN + x])
 			if k == 0 or k == 4 or bant.has(z * WN + x): continue
 			var x0 := x - YARI; var z0 := z - YARI
-			for p in [Vector3(x0, 0, z0), Vector3(x0 + 1, 0, z0), Vector3(x0, 0, z0 + 1), Vector3(x0 + 1, 0, z0), Vector3(x0 + 1, 0, z0 + 1), Vector3(x0, 0, z0 + 1)]:
-				st.set_normal(Vector3.UP); st.add_vertex(p)
-	var kara := MeshInstance3D.new(); kara.mesh = st.commit(); add_child(kara)
+			kv.append_array([Vector3(x0, 0, z0), Vector3(x0 + 1, 0, z0), Vector3(x0, 0, z0 + 1), Vector3(x0 + 1, 0, z0), Vector3(x0 + 1, 0, z0 + 1), Vector3(x0, 0, z0 + 1)])
+	kn.resize(kv.size()); kn.fill(Vector3.UP); kc.resize(kv.size()); kc.fill(Color.WHITE)
+	var ka := []; ka.resize(Mesh.ARRAY_MAX); ka[Mesh.ARRAY_VERTEX] = kv; ka[Mesh.ARRAY_NORMAL] = kn; ka[Mesh.ARRAY_COLOR] = kc
+	var kam := ArrayMesh.new(); kam.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ka)
+	var kara := MeshInstance3D.new(); kara.mesh = kam; add_child(kara)
+	if _perf_yuk: _yo += "karo %d  " % (Time.get_ticks_msec() - _yt)
 	var mt := StandardMaterial3D.new(); mt.roughness = 1.0
 	mt.albedo_texture = load("res://doku/cim.png"); mt.uv1_triplanar = true; mt.uv1_world_triplanar = true; mt.uv1_scale = Vector3.ONE * 0.22
 	var cc := Color.html("#7b9443"); mt.albedo_color = Color(cc.r * 0.84, cc.g * 0.86, cc.b * 0.55); kara.material_override = mt
 	cim_mt = mt; cim_renk = mt.albedo_color
 	mt.vertex_color_use_as_albedo = true  # yatak ağı kenardan dibe toprak rengine döner (düz zeminde renk beyaz = değişmez)
 	if not bant.is_empty():
-		var ym := MeshInstance3D.new(); ym.mesh = irmak_yatak(t, bant); ym.set_surface_override_material(0, mt); add_child(ym)
+		var _ty := Time.get_ticks_msec(); var _ymm := irmak_yatak(t, bant); if _perf_yuk: _yo += "yatak %d  " % (Time.get_ticks_msec() - _ty)
+		var ym := MeshInstance3D.new(); ym.mesh = _ymm; ym.set_surface_override_material(0, mt); add_child(ym)
 	# deniz: kara maskesini bulanıklaştır (kıyıya uzaklık), web'deki su shader'ı
 	if _perf_yuk: _yo += "%s %d  " % ["kara", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	var img := Image.create(WN, WN, false, Image.FORMAT_RF)
@@ -520,11 +525,19 @@ func irmak_yatak(t: Array, bant: Dictionary) -> ArrayMesh:
 		var key := gz * W + gx
 		if vmap.has(key): return vmap[key]
 		var wx := float(gx) / SUB - YARI; var wz := float(gz) / SUB - YARI
-		var sabit := false; var tx := float(gx) / SUB; var tz := float(gz) / SUB
-		for ab in [[int(ceil(tx)) - 1, int(ceil(tz)) - 1], [int(floor(tx)), int(ceil(tz)) - 1], [int(ceil(tx)) - 1, int(floor(tz))], [int(floor(tx)), int(floor(tz))]]:
-			if ab[0] < 0 or ab[1] < 0 or ab[0] >= WN or ab[1] >= WN: continue
-			var ti: int = ab[1] * WN + ab[0]
-			if not bant.has(ti) and int(t[ti]) > 0: sabit = true
+		# köşeye değen dört karodan biri bant dışı karaysa köşe zeminde sabit kalır (dizi oluşturmadan, aynı kural)
+		var sabit := false
+		var xa: int = (gx - 1) / SUB if gx % SUB == 0 else gx / SUB; var xb: int = gx / SUB
+		var za: int = (gz - 1) / SUB if gz % SUB == 0 else gz / SUB; var zb: int = gz / SUB
+		if gx == 0: xa = -1
+		if gz == 0: za = -1
+		for zz in [za, zb]:
+			if sabit: break
+			if zz < 0 or zz >= WN: continue
+			for xx in [xa, xb]:
+				if xx < 0 or xx >= WN: continue
+				var ti: int = zz * WN + xx
+				if not bant.has(ti) and int(t[ti]) > 0: sabit = true; break
 		var h := 0.0 if sabit else irmak_profil(irmak_mesafe(wx, wz))
 		if not sabit and h > -0.2 and h < 0: h += sin(wx * 7.1) * cos(wz * 6.3) * 0.008
 		var f: float = min(1.0, -h / 0.22)
@@ -537,7 +550,10 @@ func irmak_yatak(t: Array, bant: Dictionary) -> ArrayMesh:
 		for sz in SUB:
 			for sx in SUB:
 				var gx := x * SUB + sx; var gz := z * SUB + sz
-				var A: int = vert.call(gx, gz); var B: int = vert.call(gx + 1, gz); var C: int = vert.call(gx, gz + 1); var D: int = vert.call(gx + 1, gz + 1)
+				# önbellekteki köşe doğrudan okunur, yalnız yeni köşede hesap yapılır (sonuç aynı)
+				var k0 := gz * W + gx; var k1 := k0 + 1; var k2 := k0 + W; var k3 := k2 + 1
+				var A: int = vmap[k0] if vmap.has(k0) else vert.call(gx, gz); var B: int = vmap[k1] if vmap.has(k1) else vert.call(gx + 1, gz)
+				var C: int = vmap[k2] if vmap.has(k2) else vert.call(gx, gz + 1); var D: int = vmap[k3] if vmap.has(k3) else vert.call(gx + 1, gz + 1)
 				ind.append_array([A, B, C, B, D, C])
 		# denize bakan kenarlara toprak etek
 		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
@@ -551,13 +567,19 @@ func irmak_yatak(t: Array, bant: Dictionary) -> ArrayMesh:
 				elif d[1] == 1: g1 = [x * SUB + s2 + 1, (z + 1) * SUB]; g2 = [x * SUB + s2, (z + 1) * SUB]
 				else: g1 = [x * SUB + s2, z * SUB]; g2 = [x * SUB + s2 + 1, z * SUB]
 				yan.append([verts[vert.call(g1[0], g1[1])], verts[vert.call(g2[0], g2[1])]])
-	for k in ind.size():
-		var j := ind[k]
-		if k % 3 == 0:
-			var n := (verts[ind[k + 1]] - verts[ind[k]]).cross(verts[ind[k + 2]] - verts[ind[k]]).normalized()
-			if n.y < 0: n = -n
-			for q in 3: st.set_normal(n); st.set_color(cols[ind[k + q]]); st.add_vertex(verts[ind[k + q]])
-	var m := st.commit()
+	# düz yüz gölgesi: her üçgen kendi köşeleri ve normaliyle (SurfaceTool yerine diziler — aynı ağ, daha hızlı)
+	var tv := PackedVector3Array(); var tn := PackedVector3Array(); var tc := PackedColorArray()
+	var nu := ind.size(); tv.resize(nu); tn.resize(nu); tc.resize(nu)
+	for k in range(0, nu, 3):
+		var a := verts[ind[k]]; var b := verts[ind[k + 1]]; var c := verts[ind[k + 2]]
+		var n := (b - a).cross(c - a).normalized()
+		if n.y < 0: n = -n
+		tv[k] = a; tv[k + 1] = b; tv[k + 2] = c; tn[k] = n; tn[k + 1] = n; tn[k + 2] = n
+		tc[k] = cols[ind[k]]; tc[k + 1] = cols[ind[k + 1]]; tc[k + 2] = cols[ind[k + 2]]
+	var m := ArrayMesh.new()
+	if nu > 0:
+		var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = tv; arr[Mesh.ARRAY_NORMAL] = tn; arr[Mesh.ARRAY_COLOR] = tc
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	if not yan.is_empty():
 		var ys := SurfaceTool.new(); ys.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var yc := Color("#7a5c3e")
