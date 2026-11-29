@@ -1615,9 +1615,19 @@ func parca_kur(k: Vector2i):
 		var s: Node3D = d.s
 		var ek: int = d.kok.get_child_count() - (1 if d.kok.has_node("sus") else 0)
 		var uygun: bool = not d.get("ad", "") in TOPLU_DISI and ek == 1 and abs(s.scale.y - float(d.o)) < 0.001
-		if not uygun: s.visible = true; continue
+		var sus_m: Array = []
+		var su = d.kok.get_node_or_null("sus")
+		if su:
+			# süslerin hareketsiz parçaları (çit, bayrak, tabela, direk) da toplanır; kepenk, çamaşır ve insanlar ayrı kalır
+			for m in su.find_children("*", "MeshInstance3D", true, false):
+				if m.has_meta("sabit"): sus_m.append(m)
+		if not uygun:
+			s.visible = true
+			for m in sus_m: m.visible = true
+			continue
 		s.visible = false
-		for m in s.find_children("*", "MeshInstance3D", true, false):
+		for m in sus_m: m.visible = false
+		for m in s.find_children("*", "MeshInstance3D", true, false) + sus_m:
 			var mi: MeshInstance3D = m; var me: Mesh = mi.mesh
 			if me == null: continue
 			var tr: Transform3D = mi.global_transform
@@ -1625,7 +1635,7 @@ func parca_kur(k: Vector2i):
 				var mt: Material = mi.get_surface_override_material(i)
 				if mt == null: mt = mi.material_override
 				if mt == null: mt = me.surface_get_material(i)
-				var gk := "%d_%d" % [mt.get_instance_id() if mt else 0, me.surface_get_format(i)]
+				var gk := "%d_%d" % [mt.get_instance_id() if mt else 0, (me as ArrayMesh).surface_get_format(i) if me is ArrayMesh else -1]
 				if not gruplar.has(gk):
 					var st := SurfaceTool.new(); gruplar[gk] = st; mats[gk] = mt
 				(gruplar[gk] as SurfaceTool).append_from(me, i, tr)
@@ -1835,27 +1845,118 @@ func bayrak_mt() -> StandardMaterial3D:
 	_bayrak_mt = StandardMaterial3D.new(); _bayrak_mt.albedo_texture = ImageTexture.create_from_image(im); _bayrak_mt.cull_mode = BaseMaterial3D.CULL_DISABLED; _bayrak_mt.roughness = 0.8
 	return _bayrak_mt
 const BAYRAK_YER := {"okul": Vector3(-0.51, 1.12, 0.56), "karakol": Vector3(-0.51, 1.15, 0.52), "lise": Vector3(0.39, 1.15, 0.72), "belediye": Vector3(0.81, 1.15, 0.52), "muhtar": Vector3(0.7, 1.3, 0.18)}
+const ATOLYE_TABELA := {"elektrikci": ["ELEKTRİKÇİ", "#e8b81a", "#1a1a1a"], "bobinaj": ["BOBİNAJCI TUNCAY", "#1f5fa8", "#ffffff"], "torna": ["TORNACI HAKAN", "#a8261f", "#ffffff"], "cnc": ["MODÜLER KESİM CNC", "#1d6b3a", "#ffffff"], "bakkal": ["BAKKAL", "#1f6a3a", "#ffffff"], "kuyumcu": ["KUYUMCU", "#2a2a2a", "#e8c65a"], "berber": ["BERBER", "#c4141c", "#ffffff"]}
+var kepenkler := []
+# yazılı tabela: renkli levha, çerçeve ve üstünde yazı (Label3D)
+func tabela(yazi: String, w: float, h: float, zemin: String, renk: String, pos: Vector3) -> Node3D:
+	var n := Node3D.new(); n.position = pos
+	var lv := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w, h, 0.02); lv.mesh = bm; lv.material_override = _smt(zemin); n.add_child(lv)
+	var l := Label3D.new(); l.text = yazi; l.modulate = Color.html(renk); l.outline_size = 0; l.font_size = 64; l.position = Vector3(0, 0, 0.012)
+	l.pixel_size = min(w * 0.85 / max(1.0, yazi.length() * 38.0), h * 0.7 / 64.0); l.double_sided = false; n.add_child(l)
+	return n
+var _bah_map := {}
+var _bah_n := -1
+func ev_bahcesi(ev: Dictionary):
+	var bl: Array = kayit_v.get("b", [])
+	if bl.size() != _bah_n:
+		_bah_n = bl.size(); _bah_map = {}
+		for q in bl:
+			if q["tip"] == "bahce" and q.get("ev") != null: _bah_map[int(q["ev"])] = q
+	var bh = _bah_map.get(int(ev["id"]))
+	if bh == null or abs(int(bh["x"]) - int(ev["x"])) + abs(int(bh["z"]) - int(ev["z"])) != 1: return null
+	return bh
+const CAMASIR := [["#d9483a", 0.1, 0.13], ["#f4f1e8", 0.12, 0.1], ["#3e6fa8", 0.08, 0.15], ["#e6c03a", 0.1, 0.11], ["#e88aa8", 0.14, 0.09], ["#8a6fb0", 0.09, 0.12], ["#4f9a5a", 0.1, 0.13]]
+var camasirlar := []
+# web camasirIpi + avluCit: bahçeli evde bahçe tarafında çamaşır ipi (rüzgârda sallanan çamaşırlar), diğer üç yanda avlu çiti, kapı önünde giriş
+func ev_avlu_sus(ev: Dictionary, bh: Dictionary, kok: Node3D, sus: Node3D):
+	var d := Node3D.new(); d.rotation.y = -kok.rotation.y; sus.add_child(d)  # dünya yönünde
+	var gx: int = int(bh["x"]) - int(ev["x"]); var gz: int = int(bh["z"]) - int(ev["z"])
+	if not kasaba_mi() and rnd(int(ev["id"]), 41) >= 0.35:
+		var px := -gz; var pz := gx; var cx := gx * 0.53; var cz := gz * 0.53; var L := 0.34; var hh := 0.34
+		for k in [-1, 1]:
+			var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.025, 0.36, 0.025); m.mesh = bm; m.material_override = _smt("#6b4a2c"); m.position = Vector3(cx + px * L * k, hh / 2, cz + pz * L * k); d.add_child(m)
+		var ip := MeshInstance3D.new(); var ib := BoxMesh.new(); ib.size = Vector3(L * 2, 0.006, 0.006); ip.mesh = ib; ip.material_override = _smt("#6b4a2c"); ip.position = Vector3(cx, hh - 0.01, cz); ip.rotation.y = atan2(-pz, px); d.add_child(ip)
+		var n := 3 + int(floor(rnd(int(ev["id"]), 42) * 3))
+		for i in n:
+			var c: Array = CAMASIR[(int(floor(rnd(int(ev["id"]), 50) * CAMASIR.size())) + i * 3) % CAMASIR.size()]
+			var piv := Node3D.new(); var tt := -0.78 + (i + 0.5) * 1.56 / n
+			piv.position = Vector3(cx + px * L * tt, hh - 0.015, cz + pz * L * tt); piv.rotation.y = atan2(-pz, px); d.add_child(piv)
+			var g := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(c[1], c[2]); g.mesh = q; g.position.y = -float(c[2]) / 2
+			var mt: StandardMaterial3D = _smt(c[0]); mt.cull_mode = BaseMaterial3D.CULL_DISABLED; g.material_override = mt; piv.add_child(g)
+			piv.set_meta("faz", i * 1.3 + int(ev["id"])); piv.set_meta("hareket", true); camasirlar.append(piv)
+	var yon4 := [[0, 1], [1, 0], [0, -1], [-1, 0]]; var kapi: Array = yon4[int(ev.get("rot", 0)) % 4]; var D := 0.487
+	for y in yon4:
+		if y[0] == gx and y[1] == gz: continue  # bahçe tarafı açık
+		var ry := PI / 2 if y[0] != 0 else 0.0
+		if y[0] == kapi[0] and y[1] == kapi[1]:
+			for k in [-1, 1]:
+				var m := sahne_yukle("citkisa"); if m == null: continue
+				m.scale = Vector3.ONE * 0.35; m.rotation.y = ry; m.position = Vector3(y[0] * D + (k * 0.32 if y[1] != 0 else 0.0), 0, y[1] * D + (k * 0.32 if y[0] != 0 else 0.0)); d.add_child(m)
+		else:
+			var m := sahne_yukle("citparca"); if m == null: continue
+			m.rotation.y = ry; m.position = Vector3(y[0] * D, 0, y[1] * D); d.add_child(m)
+func sus_adim(dt: float):
+	var ac := mesaide(); var t := simdi_ms() / 1000.0
+	for j in range(kepenkler.size() - 1, -1, -1):
+		var kp = kepenkler[j]
+		if not is_instance_valid(kp): kepenkler.remove_at(j); continue
+		var h: float = kp.get_meta("h"); var hh := 0.08 if ac else h
+		kp.scale.y += (hh - kp.scale.y) * min(1.0, dt * 2); kp.position.y = float(kp.get_meta("y0")) + h - kp.scale.y / 2
+	for j in range(camasirlar.size() - 1, -1, -1):
+		var c = camasirlar[j]
+		if not is_instance_valid(c): camasirlar.remove_at(j); continue
+		c.rotation.x = sin(t * 1.7 + float(c.get_meta("faz"))) * 0.22
 func bina_sus(b: Dictionary, kok: Node3D):
 	if b.get("insa") != null or kok.has_node("sus"): return
+	_bina_sus_kur(b, kok)
+	var su = kok.get_node_or_null("sus")
+	if su == null: return
+	for m in su.find_children("*", "MeshInstance3D", true, false):
+		var n: Node = m; var har := false
+		while n != su and n != null:
+			if n.has_meta("hareket"): har = true; break
+			n = n.get_parent()
+		if not har: m.set_meta("sabit", true)
+	parca_kirli(int(b["id"]))
+func _bina_sus_kur(b: Dictionary, kok: Node3D):
 	var tip: String = b["tip"]
-	if not (BAYRAK_YER.has(tip) or tip in ["hal", "han"] or (DUKKAN.has(tip) and int(b.get("lv", 1)) >= 2 and not tip in ["demirci", "keresteci"])): return
+	var bah = ev_bahcesi(b) if tip == "ev" else null
+	if not (BAYRAK_YER.has(tip) or tip in ["hal", "han", "okul", "muhtar"] or DUKKAN.has(tip) or ATOLYE_TABELA.has(tip) or bah != null): return
 	var sus := Node3D.new(); sus.name = "sus"; kok.add_child(sus)
+	if bah != null: ev_avlu_sus(b, bah, kok, sus)
+	if DUKKAN.has(tip):
+		# web kepenk: mesai dışında iner
+		var cnc := tip == "cnc"; var kp := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.92 if cnc else 0.52, 1, 0.03); kp.mesh = bm; kp.material_override = _smt("#8a9097")
+		kp.set_meta("h", 0.55 if cnc else 0.37); kp.set_meta("y0", 0.055 if cnc else 0.05); kp.position = Vector3(-0.15 if cnc else 0.0, 0, 0.37 if cnc else 0.262)
+		var hh: float = 0.08 if mesaide() else float(kp.get_meta("h")); kp.scale.y = hh; kp.position.y = float(kp.get_meta("y0")) + float(kp.get_meta("h")) - hh / 2; sus.add_child(kp); kepenkler.append(kp); kp.set_meta("hareket", true)
+	if ATOLYE_TABELA.has(tip):
+		var cnc2 := tip == "cnc"; var w := 1.2 if cnc2 else 0.7
+		sus.add_child(tabela(ATOLYE_TABELA[tip][0], w, w * 112.0 / 512.0, ATOLYE_TABELA[tip][1], ATOLYE_TABELA[tip][2], Vector3(0, 0.77 if cnc2 else 0.47, 0.37 if cnc2 else 0.252)))
+	if tip == "okul":
+		var ky: String = str(kayit_v.get("ad", "Köy")) if kayit_v.get("ad") != null else "Köy"
+		sus.add_child(tabela(ky + " İlkokulu", 0.6, 0.12, "#f4f1e8", "#b02a20", Vector3(0, 0.4, 0.93)))
+	if tip == "muhtar":
+		var ky2: String = str(kayit_v.get("ad", "Bizim")) if kayit_v.get("ad") != null else "Bizim"
+		var tg := Node3D.new(); tg.position = Vector3(0.72, 0, 0.78); tg.rotation.y = 0.35; sus.add_child(tg)
+		tg.add_child(tabela(ky2 + " Köyü", 0.62, 0.2, "#1d5c9a", "#ffffff", Vector3(0, 0.52, 0)))
+		for x in [-0.26, 0.26]:
+			var d := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.013; cm.bottom_radius = 0.013; cm.height = 0.62; cm.radial_segments = 6; d.mesh = cm; d.material_override = _smt("#7d848b"); d.position = Vector3(x, 0.31, -0.02); tg.add_child(d)
 	if BAYRAK_YER.has(tip):
 		var bm := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(0.3, 0.2); bm.mesh = q; bm.material_override = bayrak_mt(); bm.position = BAYRAK_YER[tip]; sus.add_child(bm)
 	if tip == "hal":
 		for k in HAL_TEZ.size():
 			var r := insan_yap(("k" if k % 2 else "e") + str((k * 3 + 1) % 4)); sus.add_child(r.gr); r.gr.position = Vector3(HAL_TEZ[k][0], 0, HAL_TEZ[k][1] - 0.25); r.gr.scale = Vector3.ONE * 0.95
-			saticilar.append([r, kok])
+			saticilar.append([r, kok]); r.gr.set_meta("hareket", true)
 	if tip == "han":
 		for dv in [[Vector3(-0.32, 0.05, 0.15), 0.6], [Vector3(0.35, 0.05, -0.05), -2.2]]:
 			var d := sahne_yukle("deve"); if d: d.position = dv[0]; d.rotation.y = dv[1]; sus.add_child(d)
 		for q in [[-0.12, 0.25, 2.6], [0.1, 0.28, -2.4], [0.3, 0.2, -1.2]]:
-			var t := insan_yap("e" + str(saticilar.size() % 4)); sus.add_child(t.gr); t.gr.position = Vector3(q[0], 0.05, q[1]); t.gr.rotation.y = q[2]; t.gr.scale = Vector3.ONE * 0.95; saticilar.append([t, kok])
+			var t := insan_yap("e" + str(saticilar.size() % 4)); sus.add_child(t.gr); t.gr.position = Vector3(q[0], 0.05, q[1]); t.gr.rotation.y = q[2]; t.gr.scale = Vector3.ONE * 0.95; saticilar.append([t, kok]); t.gr.set_meta("hareket", true)
 	if DUKKAN.has(tip) and int(b.get("lv", 1)) >= 2 and not tip in ["demirci", "keresteci"]:
 		var cnc := tip == "cnc"; var n: int = min(3 if cnc else 2, int(b.get("lv", 1)) - 1)
 		for k in n:
 			var t := insan_yap("e" + str((10 + k * 2) % 4)); sus.add_child(t.gr); t.gr.scale = Vector3.ONE * 0.8
-			t.gr.position = Vector3(-0.35 + k * 0.3 if cnc else -0.12 + k * 0.24, 0.05, 0.15 if cnc else 0.13); t.gr.rotation.y = PI; saticilar.append([t, kok])
+			t.gr.position = Vector3(-0.35 + k * 0.3 if cnc else -0.12 + k * 0.24, 0.05, 0.15 if cnc else 0.13); t.gr.rotation.y = PI; saticilar.append([t, kok]); t.gr.set_meta("hareket", true)
 func satici_adim():
 	var t := simdi_ms() / 1000.0; var k := 0
 	for j in range(saticilar.size() - 1, -1, -1):
@@ -2058,7 +2159,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim()
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt)
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
@@ -2899,7 +3000,11 @@ func bina_dondur(b: Dictionary):
 	b["rot"] = (int(b.get("rot", 0)) + 1) % 4
 	if b["tip"] == "lamba": yol_yenile()
 	var d = bina_dugum.get(int(b["id"]))
-	if d != null: d.kok.rotation.y = int(b["rot"]) * PI / 2; parca_kirli(int(b["id"]))
+	if d != null:
+		d.kok.rotation.y = int(b["rot"]) * PI / 2; parca_kirli(int(b["id"]))
+		var su = d.kok.get_node_or_null("sus")
+		if su: d.kok.remove_child(su); su.queue_free()
+		bina_sus(b, d.kok)
 	kayit_yaz_koy()
 
 func kayit_yaz_koy():
