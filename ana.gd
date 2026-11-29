@@ -2236,10 +2236,10 @@ func mevsim_adim():
 		kayit_v["sonHava"] = hv
 	var gece := gece_oran()
 	if cim_mt:
-		var c := cim_renk.lerp(Color(0.86, 0.89, 0.93), kis).lerp(Color.html("#e0b070") * cim_renk * 1.6, guz * 0.6)  # kışın web gibi bembeyaz kar
+		var c := cim_renk.lerp(Color(0.62, 0.66, 0.88), kis).lerp(Color.html("#e0b070") * cim_renk * 1.6, guz * 0.6)  # kışın web gibi: zemin rengi 0.42-0.46 (doğrusal) ile kısılır, kar parlaması emission'dan
 		if hv == "kuraklik": c = c.lerp(Color.html("#d8b060") * 0.7, 0.45)
 		cim_mt.albedo_color = c
-		cim_mt.emission_enabled = kis > 0.01; cim_mt.emission = Color.html("#dfe6ec"); cim_mt.emission_energy_multiplier = kis * 0.62 * (1.0 - gece * 0.85)
+		cim_mt.emission_enabled = kis > 0.01; cim_mt.emission = Color.html("#dfe6ec"); cim_mt.emission_energy_multiplier = kis * 0.46 * (1.0 - gece * 0.85)
 	for hx in _malz:
 		if TIPMAP.get(hx, "") == "kiremit":
 			var km: StandardMaterial3D = _malz[hx]
