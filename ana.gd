@@ -2742,40 +2742,97 @@ func kart_engel(t: String) -> String:
 	if d.get("isci", false) and int(sonuc["isciKul"]) >= int(sonuc["yer"]): return "Boş köylü yok, ev kur"
 	return ""
 func insa_ac():
-	# web çekmecesi: kategori sekmeleri, her kartta maliyet ve kilit nedeni
+	# web #cekmece: alttan açılan koyu çekmece — "Ne inşa edelim?", kategori hapları, yatay kaydırılan resimli kartlar (resimler web'in kendi küçük resimleri: ikon/kart)
 	hesapla()
 	if insa_panel: insa_panel.queue_free()
 	bilgi_panel.visible = false
-	insa_panel = PanelContainer.new(); insa_panel.name = "insa"; insa_panel.set_anchors_preset(Control.PRESET_FULL_RECT); insa_panel.offset_top = 300; insa_panel.offset_bottom = -190; insa_panel.offset_left = 16; insa_panel.offset_right = -16
-	insa_panel.add_theme_stylebox_override("panel", kutu_stil(Color(1.0, 0.97, 0.9, 0.98), 26)); _kok_cl.add_child(insa_panel)
-	var vb := VBoxContainer.new(); insa_panel.add_child(vb)
+	insa_panel = PanelContainer.new(); insa_panel.name = "insa"
+	insa_panel.anchor_left = 0; insa_panel.anchor_right = 1; insa_panel.anchor_top = 1; insa_panel.anchor_bottom = 1
+	insa_panel.offset_left = 0; insa_panel.offset_right = 0; insa_panel.offset_bottom = 0; insa_panel.offset_top = -510
+	var ps := StyleBoxFlat.new(); ps.bg_color = Color(43 / 255.0, 29 / 255.0, 20 / 255.0, 0.92); ps.corner_radius_top_left = 36; ps.corner_radius_top_right = 36
+	ps.border_width_top = 6; ps.border_color = Color.html("#b9862a"); ps.content_margin_top = 18; ps.content_margin_bottom = 20; ps.shadow_color = Color(0, 0, 0, 0.35); ps.shadow_size = 20
+	insa_panel.add_theme_stylebox_override("panel", ps); _kok_cl.add_child(insa_panel)
+	var vb := VBoxContainer.new(); vb.add_theme_constant_override("separation", 12); insa_panel.add_child(vb)
 	var ust := HBoxContainer.new(); vb.add_child(ust)
-	var bl := Label.new(); bl.text = "İnşa"; bl.add_theme_font_size_override("font_size", 42); bl.add_theme_color_override("font_color", Color(0.25, 0.17, 0.1)); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ust.add_child(bl)
-	var kp := Button.new(); kp.text = " X "; kp.add_theme_font_size_override("font_size", 32); kp.pressed.connect(func(): insa_panel.queue_free(); insa_panel = null); ust.add_child(kp)
-	var ksc := ScrollContainer.new(); ksc.custom_minimum_size = Vector2(0, 70); ksc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; vb.add_child(ksc)
-	var kh := HBoxContainer.new(); kh.add_theme_constant_override("separation", 6); ksc.add_child(kh)
+	var bos := Control.new(); bos.custom_minimum_size = Vector2(26, 0); ust.add_child(bos)
+	var bl := Label.new(); bl.text = "Ne inşa edelim?"; bl.add_theme_font_size_override("font_size", 34); bl.add_theme_color_override("font_color", Color.html("#e9b949")); bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ust.add_child(bl)
+	var kp := Button.new(); kp.text = "✕"; kp.custom_minimum_size = Vector2(66, 66); kp.add_theme_font_size_override("font_size", 30)
+	var xs := StyleBoxFlat.new(); xs.bg_color = Color.html("#5a3d24"); xs.set_corner_radius_all(22)
+	for d in ["normal", "hover", "pressed", "focus"]: kp.add_theme_stylebox_override(d, xs)
+	kp.add_theme_color_override("font_color", Color.html("#fff3d6")); kp.pressed.connect(func(): insa_panel.queue_free(); insa_panel = null); ust.add_child(kp)
+	var bos2 := Control.new(); bos2.custom_minimum_size = Vector2(26, 0); ust.add_child(bos2)
+	var ksc := ScrollContainer.new(); ksc.custom_minimum_size = Vector2(0, 62); ksc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ksc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; vb.add_child(ksc)
+	var kh := HBoxContainer.new(); kh.add_theme_constant_override("separation", 11); ksc.add_child(kh)
+	var kb0 := Control.new(); kb0.custom_minimum_size = Vector2(15, 0); kh.add_child(kb0)
 	for k in VERI.get("kategori", []):
-		if k[0] == "kasaba" and not kasaba_mi(): continue
-		if k[0] == "ilce" and not ilce_mi(): continue
-		var kb := Button.new(); kb.text = k[1]; kb.toggle_mode = true; kb.button_pressed = k[0] == aktif_kat; kb.add_theme_font_size_override("font_size", 24)
+		var on: bool = k[0] == aktif_kat
+		var kb := Button.new(); kb.text = k[1]; kb.add_theme_font_size_override("font_size", 25)
+		var st := StyleBoxFlat.new(); st.set_corner_radius_all(30); st.content_margin_left = 20; st.content_margin_right = 20; st.content_margin_top = 8; st.content_margin_bottom = 8; st.set_border_width_all(3)
+		st.bg_color = Color.html("#e8ad48") if on else Color(1, 0.95, 0.84, 0.12); st.border_color = Color.html("#ffe2a0") if on else Color(0.95, 0.89, 0.74, 0.35)
+		for d in ["normal", "hover", "pressed", "focus"]: kb.add_theme_stylebox_override(d, st)
+		kb.add_theme_color_override("font_color", Color.html("#3b2414") if on else Color.html("#f3e2bd")); kb.add_theme_color_override("font_hover_color", Color.html("#3b2414") if on else Color.html("#f3e2bd"))
 		var kat: String = k[0]; kb.pressed.connect(func(): aktif_kat = kat; insa_ac()); kh.add_child(kb)
-	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; vb.add_child(sc)
-	var liste := VBoxContainer.new(); liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL; liste.add_theme_constant_override("separation", 8); sc.add_child(liste)
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(0, 330); sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; vb.add_child(sc)
+	var liste := HBoxContainer.new(); liste.add_theme_constant_override("separation", 18); sc.add_child(liste)
+	var lb0 := Control.new(); lb0.custom_minimum_size = Vector2(8, 0); liste.add_child(lb0)
 	var tipler: Array = []
 	for k in VERI.get("kategori", []):
 		if k[0] == aktif_kat: tipler = k[2]
+	var not_: String = ""
+	if aktif_kat == "kasaba" and not kasaba_mi(): not_ = "Kasaba olmak için nüfus %s olmalı." % noktali(KASABA_NUFUS)
+	elif aktif_kat == "ilce" and not ilce_mi(): not_ = "İlçe olmak için nüfus %s olmalı." % noktali(ILCE_NUFUS)
+	if not_ != "":
+		var nl := Label.new(); nl.text = not_; nl.custom_minimum_size = Vector2(300, 0); nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; nl.add_theme_font_size_override("font_size", 22); nl.add_theme_color_override("font_color", Color.html("#f3e2bd")); liste.add_child(nl)
 	for tip in tipler:
 		if not BINA_BILGI.has(tip): continue
 		var bb: Dictionary = BINA_BILGI[tip]
 		if bb.get("gizli", false) or tip == "cami": continue
 		if tip == "kopru" and yol_kasaba: continue
 		if not tip in YOL_TIP and not tip in ["cit", "lamba", "teras"] and not FileAccess.file_exists("res://modeller/%s.glb" % tip): continue
-		var engel := kart_engel(tip)
-		var bt := Button.new(); bt.alignment = HORIZONTAL_ALIGNMENT_LEFT; bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		bt.text = "%s\n%s" % [bb["ad"], engel if engel != "" else maliyet_yazi(bb.get("cost", {}))]
-		bt.add_theme_font_size_override("font_size", 26); bt.disabled = engel != "" or not yeter(bb.get("cost", {}))
-		var tp: String = tip; bt.pressed.connect(func(): yerlestir_basla(tp))
-		liste.add_child(bt)
+		liste.add_child(insa_kart(tip, bb))
+
+func insa_kart(tip: String, bb: Dictionary) -> Control:
+	var kilit := klv() < int(bb.get("lv", 1)); var engel := "" if kilit else kart_engel(tip); var yok := kilit or engel != "" or not yeter(bb.get("cost", {}))
+	var kart := Button.new(); kart.custom_minimum_size = Vector2(207, 318)
+	var st := StyleBoxFlat.new(); st.bg_color = Color.html("#ecdcb7"); st.set_border_width_all(4); st.border_color = Color.html("#8a6a3a"); st.set_corner_radius_all(18)
+	st.shadow_color = Color.html("#8a5f1c"); st.shadow_size = 0; st.shadow_offset = Vector2(0, 7); st.expand_margin_bottom = 0
+	var st2 := st.duplicate(); st2.bg_color = Color.html("#e2cfa4")
+	for d in ["normal", "hover", "focus"]: kart.add_theme_stylebox_override(d, st)
+	kart.add_theme_stylebox_override("pressed", st2)
+	var golge := StyleBoxFlat.new(); golge.bg_color = Color.html("#8a5f1c"); golge.set_corner_radius_all(18)
+	var vb := VBoxContainer.new(); vb.set_anchors_preset(Control.PRESET_FULL_RECT); vb.offset_left = 11; vb.offset_right = -11; vb.offset_top = 11; vb.offset_bottom = -11; vb.add_theme_constant_override("separation", 6); vb.mouse_filter = Control.MOUSE_FILTER_IGNORE; kart.add_child(vb)
+	var kr := Panel.new(); kr.custom_minimum_size = Vector2(0, 159); kr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ks := StyleBoxFlat.new(); ks.bg_color = Color.html("#d3dbc6"); ks.set_corner_radius_all(15); kr.add_theme_stylebox_override("panel", ks); vb.add_child(kr)
+	if FileAccess.file_exists("res://ikon/kart/%s.png" % tip):
+		var tr := TextureRect.new(); tr.texture = load("res://ikon/kart/%s.png" % tip); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT); tr.mouse_filter = Control.MOUSE_FILTER_IGNORE; kr.add_child(tr)
+		if yok: tr.modulate = Color(1, 1, 1, 0.55)
+	if kilit:
+		var kl := ColorRect.new(); kl.color = Color(40 / 255.0, 28 / 255.0, 18 / 255.0, 0.55); kl.set_anchors_preset(Control.PRESET_FULL_RECT); kl.mouse_filter = Control.MOUSE_FILTER_IGNORE; kr.add_child(kl)
+		var kk := Label.new(); kk.text = "🔒"; kk.add_theme_font_size_override("font_size", 50); kk.set_anchors_preset(Control.PRESET_CENTER); kk.mouse_filter = Control.MOUSE_FILTER_IGNORE; kr.add_child(kk)
+	var ad := Label.new(); ad.text = str(bb["ad"]); ad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; ad.custom_minimum_size = Vector2(0, 28)
+	ad.add_theme_font_size_override("font_size", 22); ad.add_theme_color_override("font_color", Color.html("#4a3218")); ad.mouse_filter = Control.MOUSE_FILTER_IGNORE; vb.add_child(ad)
+	var km := HFlowContainer.new(); km.alignment = FlowContainer.ALIGNMENT_CENTER; km.add_theme_constant_override("h_separation", 10); km.mouse_filter = Control.MOUSE_FILTER_IGNORE; vb.add_child(km)
+	if kilit or engel != "":
+		var e := Label.new(); e.text = ("Seviye %d" % int(bb.get("lv", 1))) if kilit else engel; e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.custom_minimum_size = Vector2(180, 0)
+		e.add_theme_font_size_override("font_size", 20); e.add_theme_color_override("font_color", Color.html("#4a3218") if kilit else Color.html("#a43a2a")); e.mouse_filter = Control.MOUSE_FILTER_IGNORE; km.add_child(e)
+	else:
+		var c: Dictionary = bb.get("cost", {})
+		for r in c:
+			var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 3); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if r in ["altin", "odun", "tas"]:
+				var ik := TextureRect.new(); ik.texture = load("res://ikon/%s.svg" % r); ik.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ik.custom_minimum_size = Vector2(24, 24); ik.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ik.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(ik)
+			var l := Label.new(); l.text = kisalt(float(c[r])) + ("" if r in ["altin", "odun", "tas"] else " " + urun_ad(r).to_lower()); l.add_theme_font_size_override("font_size", 21)
+			l.add_theme_color_override("font_color", Color.html("#4a3218") if float(kayit_v["res"].get(r, 0)) >= float(c[r]) else Color.html("#a43a2a")); l.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(l); km.add_child(h)
+		if tip == "tarla":
+			var tl := Label.new(); tl.text = "%d/%d" % [sayi("tarla"), max_tarla()]; tl.add_theme_font_size_override("font_size", 19); tl.modulate = Color(1, 1, 1, 0.7); tl.add_theme_color_override("font_color", Color.html("#4a3218")); km.add_child(tl)
+	var tp := tip
+	kart.pressed.connect(func():
+		var en := kart_engel(tp)
+		if klv() < int(BINA_BILGI[tp].get("lv", 1)): en = "Seviye %d gerekir" % int(BINA_BILGI[tp].get("lv", 1))
+		if en != "": bildir(str(BINA_BILGI[tp]["ad"]) + ": " + en); return
+		yerlestir_basla(tp))
+	return kart
 
 func yerlestir_basla(tip: String):
 	if insa_panel: insa_panel.queue_free(); insa_panel = null
