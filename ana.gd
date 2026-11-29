@@ -2161,6 +2161,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 func koylu_adim(dt: float):
 	insa_isci.clear()
 	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt); fen_adim(dt)
+	_kamp_kul = false
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
@@ -2194,6 +2195,7 @@ func koylu_adim(dt: float):
 		k.faz += dt * 9.0
 		var sl := sin(k.faz) * 0.5
 		k.bL.rotation.x = sl; k.bR.rotation.x = -sl; k.kL.rotation.x = -sl * 0.8; k.kR.rotation.x = sl * 0.8
+	if not _kamp_kul and kamp_g != null and kamp_g.visible: kamp_g.visible = false
 
 var orman_kok: Node3D
 func orman_yenile():
@@ -6512,6 +6514,11 @@ func izin_balik_yeri(i: int):
 			if int(arazi_t[ti]) != 1 or karo_bina.has(ti) or yol_serit.has(ti): continue
 			var im := irmak_mesafe(p.x, p.y)
 			if im < 0.84 or im > 1.3: continue
+			var dolu := false
+			for q2 in koyluler:
+				var y2 = q2.get("izinY")
+				if q2.get("izinGun", -1) == gun_no() and y2 is Dictionary and Vector2(y2.p.x - p.x, y2.p.z - p.y).length() < 0.5: dolu = true; break
+			if dolu: continue
 			return {"p": Vector3(p.x, 0, p.y), "bak": atan2(-n.x * sg, -n.y * sg)}
 	return null
 func izin_bitir(k: Dictionary):
@@ -6520,6 +6527,8 @@ func izin_bitir(k: Dictionary):
 	k.bL.rotation.x = 0; k.bR.rotation.x = 0; k.kL.rotation.x = 0; k.kR.rotation.x = 0; k.bekle = 0.0
 func izin_koylu(k: Dictionary, dt: float) -> bool:
 	var i := koyluler.find(k); var plan := izin_plan(i); var h := oyun_saati()
+	if plan == "kamp" and (h >= 9.5 or h < 6): return kamp_koylu(k, i, dt)
+	elif k.has("kampVardi"): kamp_birak(k)
 	if "--izintest" in OS.get_cmdline_user_args() and str(k.get("_izp", "-")) != plan: k["_izp"] = plan; print("IZINPLAN ", i, " ", plan)
 	if plan in ["", "kamp", "kahve", "gezinti"] or h < 8.5 or h > 20:
 		izin_bitir(k); return false
@@ -6534,7 +6543,7 @@ func izin_koylu(k: Dictionary, dt: float) -> bool:
 			if koylu_yuru(k, y.p, dt): k["izinVardi"] = true
 			return true
 		k.gr.position = Vector3(y.p.x, -0.05, y.p.z); k.gr.rotation.y = y.bak
-		if "--izintest" in OS.get_cmdline_user_args() and not kayit_v.has("_izt"): kayit_v["_izt"] = 1; print("IZIN balik ", i, " ", y.p); hedef = y.p; kamera_guncelle()
+		if "--izintest" in OS.get_cmdline_user_args() and not kayit_v.has("_izt") and not kayit_v.has("_kmt"): kayit_v["_izt"] = 1; print("IZIN balik ", i, " ", y.p); hedef = y.p; kamera_guncelle()
 		k.bL.rotation.x = -1.4; k.bR.rotation.x = -1.4
 		k.kR.rotation.x = -0.9 + sin(simdi_ms() / 1000.0 * 1.3 + float(k.faz)) * 0.08; k.kL.rotation.x = -0.6; olta(k, true)
 		return true
@@ -6569,3 +6578,92 @@ func olta(k: Dictionary, acik: bool):
 		var m2 := MeshInstance3D.new(); m2.mesh = ip; m2.position = Vector3(0, 0.48, 0.08); m2.rotation.x = 0.5; m2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.add_child(m2)
 		k.kR.add_child(o); k["oltaN"] = o
 	o.visible = true
+# --- web kampAdim: izin günü kampı seçen köylü köyün kenarına çadır kurar, ateş başında oturur, gece çadırda uyur
+var kamp_g: Node3D = null
+var _kamp_kul := false
+var _kamp_yer = null
+var _kamp_gun := -1
+func kamp_yeri_bul():
+	var g := gun_no()
+	if _kamp_gun == g: return _kamp_yer
+	_kamp_gun = g; _kamp_yer = null
+	var cx := 0.0; var cz := 0.0; var n := 0; var bl := []
+	for b in kayit_v["b"]:
+		if b.get("insa") != null or b["tip"] in ["yol", "asfalt"]: continue
+		cx += int(b["x"]); cz += int(b["z"]); n += 1; bl.append(b)
+	if n == 0: return null
+	var ix := int(round(cx / n)); var iz := int(round(cz / n))
+	var bos := func(x: int, z: int) -> bool:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var xx := x + dx; var zz := z + dz
+				if xx < 1 or zz < 1 or xx >= WN - 1 or zz >= WN - 1: return false
+				var t := zz * WN + xx
+				if int(arazi_t[t]) != 1 or karo_bina.has(t) or yol_serit.has(t) or not karo_acik(t): return false
+		return true
+	var yedek = null
+	for r in range(16, 35):
+		for k in 40:
+			var a := (k / 32.0 + g * 0.137) * TAU; var x := int(round(ix + cos(a) * r)); var z := int(round(iz + sin(a) * r))
+			if not bos.call(x, z): continue
+			var yakin := false
+			for b in bl:
+				if abs(int(b["x"]) - x) < 8 and abs(int(b["z"]) - z) < 8: yakin = true; break
+			if yakin: continue
+			var agac := false
+			for dz in range(-3, 4):
+				for dx in range(-3, 4):
+					var xx := x + dx; var zz := z + dz
+					if xx >= 0 and zz >= 0 and xx < WN and zz < WN and int(arazi_t[zz * WN + xx]) == 2: agac = true
+			if agac: _kamp_yer = {"x": x, "z": z, "cx": ix, "cz": iz}; return _kamp_yer
+			if yedek == null: yedek = {"x": x, "z": z, "cx": ix, "cz": iz}
+	_kamp_yer = yedek; return _kamp_yer
+func kamp_kur():
+	kamp_g = Node3D.new(); add_child(kamp_g); kamp_g.visible = false
+	var c := sahne_yukle("cadir")
+	if c: c.scale = Vector3.ONE * 1.5; kamp_g.add_child(c)
+	var ates := Node3D.new(); ates.name = "ates"; kamp_g.add_child(ates)
+	for j in 2:
+		var pt := CPUParticles3D.new(); ates.add_child(pt)
+		var q := QuadMesh.new(); var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.vertex_color_use_as_albedo = true; q.material = mt
+		var yg := Gradient.new(); yg.set_color(0, Color(1, 1, 1, 1)); yg.set_color(1, Color(1, 1, 1, 0))
+		var tx := GradientTexture2D.new(); tx.gradient = yg; tx.fill = GradientTexture2D.FILL_RADIAL; tx.fill_from = Vector2(0.5, 0.5); tx.fill_to = Vector2(1.0, 0.5); tx.width = 32; tx.height = 32; mt.albedo_texture = tx
+		if j == 0:  # alev
+			q.size = Vector2(0.08, 0.08); pt.amount = 16; pt.lifetime = 0.6; pt.position.y = 0.04; pt.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; pt.emission_sphere_radius = 0.03
+			pt.direction = Vector3.UP; pt.spread = 12; pt.initial_velocity_min = 0.35; pt.initial_velocity_max = 0.6; pt.gravity = Vector3.ZERO
+			var gr := Gradient.new(); gr.set_color(0, Color(1, 0.76, 0.16, 1)); gr.set_color(1, Color(1, 0.42, 0.06, 0)); pt.color_ramp = gr
+		else:  # duman
+			q.size = Vector2(0.16, 0.16); pt.amount = 6; pt.lifetime = 2.5; pt.position.y = 0.25
+			pt.direction = Vector3.UP; pt.spread = 20; pt.initial_velocity_min = 0.25; pt.initial_velocity_max = 0.4; pt.gravity = Vector3.ZERO
+			var gr := Gradient.new(); gr.set_color(0, Color(0.54, 0.52, 0.5, 0.45)); gr.set_color(1, Color(0.54, 0.52, 0.5, 0)); pt.color_ramp = gr
+		pt.mesh = q
+func kamp_birak(k: Dictionary):
+	k.erase("kampVardi"); k.gr.visible = true; k.gr.position.y = 0; k.bL.rotation.x = 0; k.bR.rotation.x = 0; k.kL.rotation.x = 0; k.kR.rotation.x = 0; k.bekle = 0.0
+func kamp_koylu(k: Dictionary, i: int, dt: float) -> bool:
+	var y = kamp_yeri_bul()
+	if y == null: return false
+	if kamp_g == null: kamp_kur()
+	_kamp_kul = true
+	var p := karo_poz(int(y.z) * WN + int(y.x)); var c := karo_poz(int(y.cz) * WN + int(y.cx))
+	var ry := atan2(c.x - p.x, c.z - p.z); var f := Vector3(sin(ry), 0, cos(ry)); var sy := Vector3(cos(ry), 0, -sin(ry))
+	kamp_g.position = p; kamp_g.rotation.y = ry
+	var ates_p := p + f * 0.42 + sy * 0.04; var otur := p + f * 0.46 - sy * 0.2
+	(kamp_g.get_node("ates") as Node3D).position = Vector3(0.04, 0, 0.42)
+	if k.get("od") != null: oduncu_birak(k)
+	var h := oyun_saati()
+	if "--izintest" in OS.get_cmdline_user_args() and not k.has("kampVardi") and not kayit_v.has("_kmt"): kayit_v["_kmt"] = 1; k.gr.position = otur; hedef = p; kamera_guncelle(); print("KAMP ", p)
+	if not k.get("kampVardi", false):
+		k.gr.visible = true
+		if koylu_yuru(k, otur, dt):
+			k["kampVardi"] = true; kamp_g.visible = true; toz_kaldir(p)
+			if Vector2(hedef.x - p.x, hedef.z - p.z).length() < 12:
+				var ad := "Bir köylü"; var yl := (kayit_v.get("nufus", []) as Array).filter(func(q): return yas(q) >= YETISKIN_YAS and not q.get("asker", false))
+				yl.sort_custom(func(a, b): return int(a.get("id", 0)) < int(b.get("id", 0)))
+				if i < yl.size(): ad = str(yl[i]["ad"])
+				bildir("⛺ %s izin gününde köyün kenarına çadır kurdu!" % ad)
+		return true
+	kamp_g.visible = true
+	if h >= 21.5 or h < 6: k.gr.visible = false; return true  # çadırda uyuyor
+	k.gr.visible = true; k.gr.position = Vector3(otur.x, -0.05, otur.z); k.gr.rotation.y = atan2(ates_p.x - otur.x, ates_p.z - otur.z)
+	k.bL.rotation.x = -1.4; k.bR.rotation.x = -1.4; k.kR.rotation.x = -0.6 + sin(simdi_ms() / 1000.0 * 1.3) * 0.1; k.kL.rotation.x = -0.6
+	return true
