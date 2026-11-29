@@ -4322,7 +4322,10 @@ func modal_ac(baslik: String, satirlar: Array, butonlar: Array, ikon := ""):
 	for s in satirlar: etiket(v, s, 28)
 	for d in butonlar:
 		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 28); bt.custom_minimum_size = Vector2(0, 76); bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var yb := kutu_stil(Color(0.36, 0.66, 0.26) if d.size() < 3 else Color(0.55, 0.42, 0.3), 22); bt.add_theme_stylebox_override("normal", yb); bt.add_theme_stylebox_override("hover", yb); bt.add_theme_stylebox_override("pressed", yb)
+		var renk := Color.html("#4fa83a") if d.size() < 3 else Color.html("#6b5a48")
+		var yb := kutu_stil(renk, 22); yb.shadow_color = renk.darkened(0.4); yb.shadow_offset = Vector2(0, 6); var yb2: StyleBoxFlat = yb.duplicate(); yb2.bg_color = renk.darkened(0.1)
+		bt.add_theme_stylebox_override("normal", yb); bt.add_theme_stylebox_override("hover", yb); bt.add_theme_stylebox_override("pressed", yb2); bt.add_theme_stylebox_override("focus", yb)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: bt.add_theme_color_override(c, Color.html("#fff3d6"))
 		var f: Callable = d[1]
 		bt.pressed.connect(func(): kar.queue_free(); _modal = null; f.call()); v.add_child(bt)
 func emoji_sil(s: String) -> String:
@@ -5699,6 +5702,7 @@ func ayar_ac():
 			bildir("Hazır ürünleri artık köylüler toplayıp ambara taşıyacak" if kayit_v["otoTopla"] else "Hazır ürünleri sen toplayacaksın"), true],
 		["Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
 			kayit_v["rehberKapali"] = not (kayit_v.get("rehberKapali", false) == true); kayit_yaz_koy(); rehber_guncelle(), true],
+		["Kamerayı ortala", func(): hedef = Vector3.ZERO; mesafe = 17.0; kamera_guncelle(), true],
 		["Köy kodu ve bulut yedeği", func(): modal_ac("Köy kodu", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılabiliyor."], [["Tamam", func(): pass]]), true],
 		["Kapat", func(): pass]])
 func ad_sor():
@@ -5834,17 +5838,24 @@ func rehber_dugme():
 	if rehber_son.has("f"): rehber_son["f"].call()
 	rehber_sus[rehber_son.get("k", "")] = simdi_ms() + 20000; rehber_guncelle()
 func rehber_guncelle():
+	# web #rehber: alt düğmelerin üstünde krem konuşma balonu — ikon, metin, ✕; altında ⭐ tecrübe ve yeşil düğme
 	if rehber_kart == null:
-		rehber_kart = PanelContainer.new(); rehber_kart.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); rehber_kart.offset_top = -330; rehber_kart.offset_bottom = -190; rehber_kart.offset_left = 20; rehber_kart.offset_right = -20
-		rehber_kart.add_theme_stylebox_override("panel", kutu_stil(Color(0.22, 0.15, 0.09, 0.9), 24)); _kok_cl.add_child(rehber_kart)
-		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); rehber_kart.add_child(h)
-		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(v)
-		var m := etiket(v, "", 25, Color(1, 0.96, 0.88)); m.name = "metin"
-		var x := etiket(v, "", 21, Color(0.96, 0.8, 0.45)); x.name = "xp"
-		var d := Button.new(); d.name = "dug"; d.add_theme_font_size_override("font_size", 24); d.custom_minimum_size = Vector2(130, 60); h.add_child(d)
-		d.pressed.connect(rehber_dugme)
-		var k := Button.new(); k.text = " X "; k.add_theme_font_size_override("font_size", 22); h.add_child(k)
+		rehber_kart = PanelContainer.new(); rehber_kart.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); rehber_kart.offset_bottom = -190; rehber_kart.offset_left = 22; rehber_kart.offset_right = -170; rehber_kart.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		var rs := StyleBoxFlat.new(); rs.bg_color = Color.html("#fff3d6"); rs.border_color = Color.html("#d4a64a"); rs.set_border_width_all(4); rs.set_corner_radius_all(26)
+		rs.content_margin_left = 20; rs.content_margin_right = 16; rs.content_margin_top = 14; rs.content_margin_bottom = 14; rs.shadow_color = Color(0, 0, 0, 0.3); rs.shadow_size = 10; rs.shadow_offset = Vector2(0, 4)
+		rehber_kart.add_theme_stylebox_override("panel", rs); _kok_cl.add_child(rehber_kart)
+		var kuyruk := Polygon2D.new(); kuyruk.polygon = PackedVector2Array([Vector2(50, 0), Vector2(90, 0), Vector2(62, 30)]); kuyruk.color = Color.html("#fff3d6"); kuyruk.name = "kuyruk"; rehber_kart.add_child(kuyruk)
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 8); rehber_kart.add_child(v)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); v.add_child(h)
+		var ik := TextureRect.new(); ik.name = "ikon"; ik.custom_minimum_size = Vector2(44, 44); ik.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ik.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ik.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; h.add_child(ik)
+		var m := etiket(h, "", 25, Color.html("#3b2414")); m.name = "metin"; m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var k := Button.new(); k.text = "✕"; k.flat = true; k.add_theme_font_size_override("font_size", 26); k.add_theme_color_override("font_color", Color.html("#7a5a3a")); k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; h.add_child(k)
 		k.pressed.connect(func(): rehber_sus[rehber_son.get("k", "")] = simdi_ms() + 180000; rehber_guncelle())
+		var h2 := HBoxContainer.new(); h2.add_theme_constant_override("separation", 10); v.add_child(h2)
+		var x := etiket(h2, "", 21, Color(0.29, 0.2, 0.09, 0.8)); x.name = "xp"; x.size_flags_horizontal = Control.SIZE_EXPAND_FILL; x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var d := web_dugme("", "#4fa83a", "#ffffff"); d.name = "dug"; d.add_theme_font_size_override("font_size", 24); h2.add_child(d)
+		d.pressed.connect(rehber_dugme)
+		rehber_kart.resized.connect(func(): (rehber_kart.get_node("kuyruk") as Polygon2D).position = Vector2(0, rehber_kart.size.y - 2))
 	var gizli: bool = kayit_v.is_empty() or (insa_panel != null and is_instance_valid(insa_panel)) or bilgi_panel.visible or hayalet != null or kayit_v.get("rehberKapali", false) == true
 	if gizli:
 		rehber_kart.visible = false; return
@@ -5853,7 +5864,9 @@ func rehber_guncelle():
 		rehber_kart.visible = false; return
 	var a: Dictionary = l[0]; rehber_son = a
 	(rehber_kart.find_child("metin", true, false) as Label).text = a["m"]
-	(rehber_kart.find_child("xp", true, false) as Label).text = "Seviye %d: %d tecrübe kaldı" % [klv() + 1, max(0, int(ceil(xp_gerek(klv()) - float(kayit_v.get("xp", 0) if kayit_v.get("xp") != null else 0))))]
+	var rik: TextureRect = rehber_kart.find_child("ikon", true, false); var ky: String = str(a.get("k", ""))
+	rik.texture = load("res://ikon/siparis.svg") if ky == "sip" else (load("res://ikon/insa.svg") if ky in ["bina", "insa", "ev"] else load("res://ikon/hedef.svg"))
+	(rehber_kart.find_child("xp", true, false) as Label).text = "⭐ Seviye %d: %d tecrübe kaldı" % [klv() + 1, max(0, int(ceil(xp_gerek(klv()) - float(kayit_v.get("xp", 0) if kayit_v.get("xp") != null else 0))))]
 	var dg: Button = rehber_kart.find_child("dug", true, false); dg.text = a["d"]; dg.visible = a["d"] != ""
 	rehber_kart.visible = true
 # kısa bildirim (web toast)
@@ -6479,6 +6492,7 @@ func _process_devam(dt: float):
 					if a.begins_with("--yik="): var o := float(kayit_v["res"]["odun"]); bina_yik(b); print("YIK odun ", o, " -> ", kayit_v["res"]["odun"], " var mi ", kayit_v["b"].has(b))
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
+	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--seviye"): seviye_modal(28, 280)
 	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
 	if kare == 12 and OS.get_cmdline_user_args().has("--hesap"):

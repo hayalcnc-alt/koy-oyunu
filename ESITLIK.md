@@ -92,3 +92,5 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Hayvan binası paneli web .hayvanlar gibi: her hayvan küçük kart (hayvan ikonu + kalan süre / Aç / hazır; aç turuncu, hazır yeşil kenar), “Kendi kendine beslensin”, yan yana yem ikonlu “Besle (N)” ve “Topla”.
 - [x] Keyif çipi web gibi “Gelen ve giden aileler” penceresini açar (bu hafta gelen/göçen, durum, şikâyetler, çeken şeyler, kurulursa gelir); çipte haftalık +gelen −göçen.
 - [x] Üst çubuk web düzeninde: altın birinci satırda, odun/taş altında yeşil “+N/dk”, köylü ve ambar kutularında alt yazı; sağda ⚙ en üstte, altında mevsim ikonu (gece 🌙) + saat çipi, keyif yüzü (😀🙂😐🙁) + haftalık göç, hedef. Modal pencerelerin arkası kararıyor; göç penceresinde kamyon ikonu.
+- [x] Yol gösteren baloncuk web #rehber gibi: krem konuşma balonu (kuyruklu), ikon, metin, ✕, “⭐ Seviye N: … tecrübe kaldı” ve yeşil düğme. Ayarlar penceresi web düğme renklerinde, “Kamerayı ortala” eklendi.
+- [ ] Ayarlarda web’de olup Godot’da olmayanlar: Grafik kalitesi, Dereyi taşı, Yeni oyun (Hesap ve yedek kullanıcı kararı bekliyor).
