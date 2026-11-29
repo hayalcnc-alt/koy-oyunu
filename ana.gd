@@ -2160,7 +2160,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt); fen_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt); fen_adim(dt); nakliye_adim(dt)
 	_kamp_kul = false
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
@@ -3246,7 +3246,13 @@ func uretim_topla_s(b: Dictionary) -> int:
 	var t := simdi_ms(); var n := 0; var xp := 0.0
 	while b.get("kuyruk", []).size() > 0 and float(b["kuyruk"][0]["bit"]) <= t:
 		var q = b["kuyruk"].pop_front(); env_ekle(q["u"], 1); n += 1; xp += float(VERI["urun"].get(q["u"], {}).get("xp", 0))
-	if n > 0: xp_ekle(xp)
+	if n > 0:
+		xp_ekle(xp)
+		if b["tip"] in ["fabrika", "mandira", "keresteci"]:
+			var og = null
+			for q in kayit_v["b"]:
+				if q["tip"] == "otogar" and q.get("insa") == null: og = q; break
+			nakliye_iste(b, og if og != null else nak_kaynak({}, b))
 	return n
 
 func sure_yazi(sn: int) -> String:
@@ -3411,6 +3417,7 @@ func oto_uretim():
 				b["otoSira"] = int(b.get("otoSira", 0) if b.get("otoSira") != null else 0) + 1
 				var r: Dictionary = havuz[int(b["otoSira"]) % havuz.size()]
 				for k in r["girdi"]: harca(k, float(r["girdi"][k]))
+				if g == 0: nakliye_iste(nak_kaynak(r["girdi"], b), b)
 				var son := float(b["kuyruk"][-1]["bit"]) if b["kuyruk"].size() > 0 else 0.0
 				var bas: float = max(simdi_ms(), son)
 				b["kuyruk"].append({"u": r["urun"], "bas": bas, "bit": bas + float(r["sure"]) * 1000.0 / max(1.0, 0.4 + 0.6 * calisan(b))})
@@ -6667,3 +6674,46 @@ func kamp_koylu(k: Dictionary, i: int, dt: float) -> bool:
 	k.gr.visible = true; k.gr.position = Vector3(otur.x, -0.05, otur.z); k.gr.rotation.y = atan2(ates_p.x - otur.x, ates_p.z - otur.z)
 	k.bL.rotation.x = -1.4; k.bR.rotation.x = -1.4; k.kR.rotation.x = -0.6 + sin(simdi_ms() / 1000.0 * 1.3) * 0.1; k.kL.rotation.x = -0.6
 	return true
+# --- web nakliyeAdim: sanayi zinciri — ham madde tarladan/ahırdan/ormandan kamyonla atölyeye gelir, ürün kamyonla ambara/otogara gider (yalnız görsel)
+const NAKLIYE_MAX := 3
+var nakliyeler := []
+var nakliye_is := []
+func nak_kaynak(girdi: Dictionary, hedef_b: Dictionary):
+	var k: String = girdi.keys()[0] if not girdi.is_empty() else ""
+	var tip := "ambar"
+	if k != "":
+		if VERI["ekin"].has(k) or k in ["misir", "bugday"]: tip = "tarla"
+		elif k == "sut": tip = "ahir"
+		elif k == "yumurta": tip = "kumes"
+		elif k == "odun": tip = "oduncu"
+		elif k == "cevher": tip = "maden"
+	var m := bina_merkez(hedef_b); var en = null; var ed := 1e18
+	for b in kayit_v["b"]:
+		if b.get("insa") != null or is_same(b, hedef_b) or not (b["tip"] == tip or (tip != "ambar" and b["tip"] == "ambar")): continue
+		var d: float = (0.0 if b["tip"] == tip else 1000.0) + (bina_merkez(b) - m).length_squared()
+		if d < ed: ed = d; en = b
+	return en
+func nakliye_iste(nereden, nereye):
+	if nereden == null or nereye == null or not kasaba_mi(): return
+	if nakliye_is.size() < 6: nakliye_is.append([nereden, nereye])
+func nakliye_adim(dt: float):
+	if not nakliye_is.is_empty() and nakliyeler.size() < NAKLIYE_MAX and _etk.get("tur", "") == "":
+		var is_: Array = nakliye_is.pop_front()
+		if kayit_v["b"].has(is_[0]) and kayit_v["b"].has(is_[1]):
+			var a := fen_arac("nakliye", 0.85); var y := sahne_yukle("nakliye_yuklu")
+			if y: y.scale = Vector3.ONE * 0.85; y.rotation.y = PI; a.gr.add_child(y)
+			a.gr.get_child(0).visible = false; a["yuk"] = y
+			var kp := kapi_poz(is_[0]); a.poz = kp; a.gr.position = Vector3(kp.x, 0.035, kp.z); a.hedef = kapi_poz(is_[1])
+			nakliyeler.append({"a": a, "is": is_, "faz": "git", "t": 0.0})
+			if "--nakliyetest" in OS.get_cmdline_user_args(): print("NAKLIYE ", is_[0]["tip"], " -> ", is_[1]["tip"])
+	for i in range(nakliyeler.size() - 1, -1, -1):
+		var n: Dictionary = nakliyeler[i]; n.t += dt; var a: Dictionary = n.a
+		if "--nakliyetest" in OS.get_cmdline_user_args() and i == 0: hedef = a.poz; kamera_guncelle()
+		if n.faz == "git":
+			if fen_sur(a, dt, 1.2) or n.t > 70: n.faz = "bosalt"; n.t = 0.0
+		elif n.faz == "bosalt":
+			if n.t > 2.5:
+				if is_instance_valid(a.yuk): a.yuk.visible = false
+				a.gr.get_child(0).visible = true; n.faz = "don"; n.t = 0.0; a.hedef = kamyon_bas(a.poz)
+		elif fen_sur(a, dt, 1.3) or n.t > 70:
+			a.gr.queue_free(); nakliyeler.remove_at(i)
