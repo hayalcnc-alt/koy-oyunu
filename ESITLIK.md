@@ -89,4 +89,5 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Bina bilgi paneli web .alt gibi: ekranın altına yapışık krem panel, altın üst kenar, ✕ krem kare; düğmeler web renklerinde (Yık kırmızı, Taşı/Döndür koyu, Seviye altın, Otomatik yeşil, bilgi satırları krem kart), işçi −/+ yuvarlak.
 - [x] Üretim binası paneli web gibi: tarif kartları (ürün ikonu, ad, m:ss süre, girdi ikonları, yeşil “Üret”), sıra kutucukları (ilk üründe kalan sn + yeşil ilerleme, gerisi “Sırada”), “Kendi kendine üretsin” yeşil şerit; Yık/Taşı/Döndür ve Seviye panelin en altında; evde başlık “Ev  Sv 3/6”.
 - [x] Tarla ekim paneli web #ekimPanel gibi: ayrı “Ne ekelim?” çekmecesi, 4 sütun ekin kartları (ikon, ad, ⏱ süre, tohum altını), kilitliler gri + 🔒 Seviye; altta “Sadece bu tarla” / “Boş tarlaların hepsi”, Taşı ve Yık.
-- [ ] Hayvan binası (ahır/kümes) paneli karşılaştırması.
+- [x] Hayvan binası paneli web .hayvanlar gibi: her hayvan küçük kart (hayvan ikonu + kalan süre / Aç / hazır; aç turuncu, hazır yeşil kenar), “Kendi kendine beslensin”, yan yana yem ikonlu “Besle (N)” ve “Topla”.
+- [ ] Keyif çipi: web’de “Gelen ve giden aileler” penceresi açılıyor, Godot’da keyif listesi — karşılaştırılacak.

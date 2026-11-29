@@ -3217,9 +3217,25 @@ func ciftlik_eylem(b: Dictionary):
 			elif float(h["bit"]) <= t: hazir += 1
 			else: uret += 1
 		var yem_var := int(kayit_v.get("env", {}).get(H["yem"], 0))
-		eylem_dugme("%d %s: %d aç, %d üretiyor, %d hazır" % [b["hayvan"].size(), H["ad"], ac, uret, hazir], func(): pass, false)
-		eylem_dugme("Besle (%s: %d var)" % [urun_ad(H["yem"]), yem_var], func(): besle(b), ac > 0 and yem_var > 0)
-		eylem_dugme("Topla (+%d %s)" % [hazir, urun_ad(H["urun"])], func(): hayvan_topla(b), hazir > 0)
+		# web .hayvanlar: her hayvan küçük kart (hayvan ikonu + kalan süre / Aç / hazır), altta yan yana Besle (yem ikonu + adet) ve Topla
+		var hf := HFlowContainer.new(); hf.add_theme_constant_override("h_separation", 12); hf.add_theme_constant_override("v_separation", 12); eylem_kutu.add_child(hf)
+		var tur: String = str(VERI["hayvan"][b["tip"]].get("tur", ""))
+		for h in b["hayvan"]:
+			if kayip_mi(h): continue
+			var durum_ := "ac" if h.get("bit") == null else ("hazir" if float(h["bit"]) <= t else "")
+			var kt := PanelContainer.new(); kt.custom_minimum_size = Vector2(116, 0)
+			var ks := StyleBoxFlat.new(); ks.bg_color = Color.html("#f1fbe8") if durum_ == "hazir" else Color.html("#fffaf0"); ks.border_color = Color.html("#5aa83a") if durum_ == "hazir" else (Color.html("#e0a050") if durum_ == "ac" else Color.html("#d6c08e"))
+			ks.set_border_width_all(4); ks.set_corner_radius_all(22); ks.content_margin_top = 6; ks.content_margin_bottom = 6; kt.add_theme_stylebox_override("panel", ks); hf.add_child(kt)
+			var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 0); kt.add_child(v)
+			var ik := urun_ikon("hv_" + tur, 44); ik.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; v.add_child(ik)
+			var yz := "Aç" if durum_ == "ac" else ("hazır" if durum_ == "hazir" else sure_kisa(int(ceil((float(h["bit"]) - t) / 1000.0))))
+			var l := etiket(v, yz, 21, Color.html("#4a3218")); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var dg := HBoxContainer.new(); dg.add_theme_constant_override("separation", 12); eylem_kutu.add_child(dg)
+		var bok: bool = ac > 0 and yem_var > 0
+		var bb_ := web_dugme("Besle (%s)" % kisalt(float(yem_var)), "#4fa83a" if bok else "#b5c9a8", "#ffffff"); bb_.icon = load("res://ikon/urun/%s.png" % H["yem"]); bb_.expand_icon = false; bb_.add_theme_constant_override("icon_max_width", 34)
+		bb_.disabled = not bok; bb_.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bb_.custom_minimum_size.y = 72; bb_.pressed.connect(func(): besle(b)); dg.add_child(bb_)
+		var tb := web_dugme("Topla" + ((" (%d)" % hazir) if hazir > 0 else ""), "#eab04a" if hazir > 0 else "#ecdcb4", "#3b2414"); tb.disabled = hazir <= 0; tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tb.custom_minimum_size.y = 72
+		tb.pressed.connect(func(): hayvan_topla(b)); dg.add_child(tb)
 func yuk_maliyet(tip: String, lv: int) -> Dictionary:
 	# web yukMaliyet ile aynı
 	var c := {}; var k := 1.5 if lv == 2 else (2.5 if lv == 3 else 2.5 * pow(1.55, lv - 3))
@@ -3498,7 +3514,7 @@ func topla_eylem(b: Dictionary):
 		else: etiket(eylem_kutu, "Meyveler olgunlaşıyor: %s" % sure_yazi(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
 	if VERI["tarif"].has(t) or VERI["hayvan"].has(t) or VERI.get("topla", {}).has(t) or VERI.get("agac", {}).has(t) or t == "tarla":
 		var kapali: bool = b.get("otoKapali", false) == true
-		eylem_dugme(("Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else "Otomatik: %s") % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
+		eylem_dugme(("Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else ("Kendi kendine beslensin: %s" if VERI["hayvan"].has(t) else "Otomatik: %s")) % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
 func mesaide() -> bool: var h := oyun_saati(); return h >= 8 and h < 18
 # web otoUretim: işçisi olan atölye boş sırasını doldurur, hayvanlar ambardaki yemle beslenir (yedek bırakılır)
 var _oto_sira := {}
