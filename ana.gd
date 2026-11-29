@@ -1613,7 +1613,8 @@ func parca_kur(k: Vector2i):
 		var d = bina_dugum.get(id)
 		if d == null or not is_instance_valid(d.kok): continue
 		var s: Node3D = d.s
-		var uygun: bool = not d.get("ad", "") in TOPLU_DISI and d.kok.get_child_count() == 1 and abs(s.scale.y - float(d.o)) < 0.001
+		var ek: int = d.kok.get_child_count() - (1 if d.kok.has_node("sus") else 0)
+		var uygun: bool = not d.get("ad", "") in TOPLU_DISI and ek == 1 and abs(s.scale.y - float(d.o)) < 0.001
 		if not uygun: s.visible = true; continue
 		s.visible = false
 		for m in s.find_children("*", "MeshInstance3D", true, false):
@@ -1817,6 +1818,51 @@ func ocakci_adim(dt: float):
 	if "--ocaktest" in OS.get_cmdline_user_args():
 		hedef = r.gr.position; kamera_guncelle()
 		if Engine.get_process_frames() % 100 == 0: print("OCAK ", r.gr.position, " ", r.gr.visible, " m ", m)
+# --- web binaCiz süsleri: resmi binalarda Türk bayrağı, halde tezgâh başında satıcılar, handa deve ve tüccarlar, büyüyen dükkânda tezgâhta çırak
+var _bayrak_mt: StandardMaterial3D
+var saticilar := []   # [insan, bina kök]
+func bayrak_mt() -> StandardMaterial3D:
+	if _bayrak_mt: return _bayrak_mt
+	var im := Image.create(96, 64, false, Image.FORMAT_RGBA8); var kir := Color.html("#e30a17")
+	var yildiz := PackedVector2Array()
+	for k in 10: var r := 3.2 if k % 2 else 8.0; var aa := k * PI / 5 - PI / 2; yildiz.append(Vector2(58 + cos(aa) * r, 32 + sin(aa) * r))
+	for y in 64:
+		for x in 96:
+			var p := Vector2(x + 0.5, y + 0.5); var c := kir
+			if p.distance_to(Vector2(36, 32)) < 16 and p.distance_to(Vector2(40, 32)) >= 12.8: c = Color.WHITE
+			if Geometry2D.is_point_in_polygon(p, yildiz): c = Color.WHITE
+			im.set_pixel(x, y, c)
+	_bayrak_mt = StandardMaterial3D.new(); _bayrak_mt.albedo_texture = ImageTexture.create_from_image(im); _bayrak_mt.cull_mode = BaseMaterial3D.CULL_DISABLED; _bayrak_mt.roughness = 0.8
+	return _bayrak_mt
+const BAYRAK_YER := {"okul": Vector3(-0.51, 1.12, 0.56), "karakol": Vector3(-0.51, 1.15, 0.52), "lise": Vector3(0.39, 1.15, 0.72), "belediye": Vector3(0.81, 1.15, 0.52), "muhtar": Vector3(0.7, 1.3, 0.18)}
+func bina_sus(b: Dictionary, kok: Node3D):
+	if b.get("insa") != null or kok.has_node("sus"): return
+	var tip: String = b["tip"]
+	if not (BAYRAK_YER.has(tip) or tip in ["hal", "han"] or (DUKKAN.has(tip) and int(b.get("lv", 1)) >= 2 and not tip in ["demirci", "keresteci"])): return
+	var sus := Node3D.new(); sus.name = "sus"; kok.add_child(sus)
+	if BAYRAK_YER.has(tip):
+		var bm := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(0.3, 0.2); bm.mesh = q; bm.material_override = bayrak_mt(); bm.position = BAYRAK_YER[tip]; sus.add_child(bm)
+	if tip == "hal":
+		for k in HAL_TEZ.size():
+			var r := insan_yap(("k" if k % 2 else "e") + str((k * 3 + 1) % 4)); sus.add_child(r.gr); r.gr.position = Vector3(HAL_TEZ[k][0], 0, HAL_TEZ[k][1] - 0.25); r.gr.scale = Vector3.ONE * 0.95
+			saticilar.append([r, kok])
+	if tip == "han":
+		for dv in [[Vector3(-0.32, 0.05, 0.15), 0.6], [Vector3(0.35, 0.05, -0.05), -2.2]]:
+			var d := sahne_yukle("deve"); if d: d.position = dv[0]; d.rotation.y = dv[1]; sus.add_child(d)
+		for q in [[-0.12, 0.25, 2.6], [0.1, 0.28, -2.4], [0.3, 0.2, -1.2]]:
+			var t := insan_yap("e" + str(saticilar.size() % 4)); sus.add_child(t.gr); t.gr.position = Vector3(q[0], 0.05, q[1]); t.gr.rotation.y = q[2]; t.gr.scale = Vector3.ONE * 0.95; saticilar.append([t, kok])
+	if DUKKAN.has(tip) and int(b.get("lv", 1)) >= 2 and not tip in ["demirci", "keresteci"]:
+		var cnc := tip == "cnc"; var n: int = min(3 if cnc else 2, int(b.get("lv", 1)) - 1)
+		for k in n:
+			var t := insan_yap("e" + str((10 + k * 2) % 4)); sus.add_child(t.gr); t.gr.scale = Vector3.ONE * 0.8
+			t.gr.position = Vector3(-0.35 + k * 0.3 if cnc else -0.12 + k * 0.24, 0.05, 0.15 if cnc else 0.13); t.gr.rotation.y = PI; saticilar.append([t, kok])
+func satici_adim():
+	var t := simdi_ms() / 1000.0; var k := 0
+	for j in range(saticilar.size() - 1, -1, -1):
+		var e: Array = saticilar[j]
+		if not is_instance_valid(e[1]): saticilar.remove_at(j); continue
+	for e in saticilar:
+		var r: Dictionary = e[0]; r.kR.rotation.x = -0.6 + sin(t * 2 + k * 1.7) * 0.5; r.ust.rotation.y = sin(t * 0.7 + k) * 0.3; k += 1
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -2012,7 +2058,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim()
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
@@ -3028,6 +3074,7 @@ func bina_gorunum(b: Dictionary):
 	if ins != null and isk == null:
 		isk = iskele_yap(BOY.get(b["tip"], 1)); isk.name = "insa_iskele"; kok.add_child(isk)
 	elif ins == null and isk != null: isk.queue_free(); kok.remove_child(isk)
+	bina_sus(b, kok)
 	parca_kirli(int(b["id"]))
 var _isk_malz: Array = []
 func iskele_yap(boy: int) -> Node3D:
