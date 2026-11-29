@@ -1678,6 +1678,86 @@ func ekin_parca_kur(k: Vector2i):
 	for gk in gruplar:
 		(gruplar[gk] as SurfaceTool).commit(am); am.surface_set_material(am.get_surface_count() - 1, mats[gk])
 	var pm := MeshInstance3D.new(); pm.mesh = am; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(pm); ekin_p_mi[k] = pm
+# --- web leylekAdim: gündüz köyün (muhtarlık/ambar) üstünde beş leylek süzülür, ara ara kanat çırpar
+var leylekler := []
+var _leylek_t := 0.0
+func leylek_yap() -> Dictionary:
+	var g := Node3D.new(); add_child(g)
+	var p := func(ata: Node3D, pm: PrimitiveMesh, h: String, pos: Vector3, rot := Vector3.ZERO, sc := Vector3.ONE) -> void:
+		var mi := MeshInstance3D.new(); mi.mesh = pm; mi.material_override = _smt(h); mi.position = pos; mi.rotation = rot; mi.scale = sc; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ata.add_child(mi)
+	var gv := SphereMesh.new(); gv.radius = 0.05; gv.height = 0.1; gv.radial_segments = 8; gv.rings = 4; p.call(g, gv, "#f2f0ea", Vector3.ZERO, Vector3.ZERO, Vector3(0.7, 0.7, 1.6))
+	var bo := CylinderMesh.new(); bo.top_radius = 0.012; bo.bottom_radius = 0.014; bo.height = 0.09; bo.radial_segments = 5; p.call(g, bo, "#f2f0ea", Vector3(0, 0.02, 0.09), Vector3(PI / 2.6, 0, 0))
+	var bs := SphereMesh.new(); bs.radius = 0.02; bs.height = 0.04; bs.radial_segments = 6; bs.rings = 3; p.call(g, bs, "#f2f0ea", Vector3(0, 0.045, 0.13))
+	var ga := CylinderMesh.new(); ga.top_radius = 0.0; ga.bottom_radius = 0.008; ga.height = 0.08; ga.radial_segments = 4; p.call(g, ga, "#d2462e", Vector3(0, 0.04, 0.19), Vector3(PI / 2, 0, 0))
+	for x in [-0.012, 0.012]:
+		var ba := CylinderMesh.new(); ba.top_radius = 0.004; ba.bottom_radius = 0.004; ba.height = 0.11; ba.radial_segments = 4; p.call(g, ba, "#d2462e", Vector3(x, -0.01, -0.12), Vector3(PI / 2, 0, 0))
+	var ku := BoxMesh.new(); ku.size = Vector3(0.05, 0.01, 0.05); p.call(g, ku, "#1c1c1c", Vector3(0, 0.005, -0.08))
+	var kn := []
+	for sx in [-1.0, 1.0]:
+		var k := Node3D.new(); k.position.x = sx * 0.03; g.add_child(k)
+		var b1 := BoxMesh.new(); b1.size = Vector3(0.2, 0.008, 0.07); p.call(k, b1, "#f2f0ea", Vector3(sx * 0.1, 0, 0))
+		var b2 := BoxMesh.new(); b2.size = Vector3(0.07, 0.009, 0.072); p.call(k, b2, "#1c1c1c", Vector3(sx * 0.21, 0, 0))
+		kn.append(k)
+	g.scale = Vector3.ONE * 0.75
+	return {"g": g, "kL": kn[0], "kR": kn[1]}
+func leylek_adim(dt: float):
+	var gor: bool = gece_oran() < 0.35 and kayit_v.get("b", []).size() > 6
+	if leylekler.is_empty():
+		if not gor: return
+		for k in 5:
+			var l := leylek_yap(); l["faz"] = k * 1.257; l["r"] = 3.5 + (k % 3) * 1.1; l["h"] = 4.6 + (k % 2) * 0.6; l["hiz"] = 0.07 + k * 0.006; leylekler.append(l)
+	_leylek_t += dt
+	var m := ates_yeri() if _etk.is_empty() else Vector3(hedef.x, 0, hedef.z)
+	if _leylek_m == Vector3.INF or Engine.get_process_frames() % 600 == 0: _leylek_m = m
+	for l in leylekler:
+		var g: Node3D = l.g; g.visible = gor
+		if not gor: continue
+		var aa: float = float(l.faz) + _leylek_t * float(l.hiz)
+		g.position = Vector3(_leylek_m.x + cos(aa) * float(l.r), float(l.h) + sin(_leylek_t * 0.3 + float(l.faz)) * 0.25, _leylek_m.z + sin(aa) * float(l.r))
+		g.rotation.y = -aa
+		var c := sin(_leylek_t * 0.9 + float(l.faz)); var kanat := sin(_leylek_t * 7 + float(l.faz)) * 0.45 if c > 0.6 else 0.05
+		l.kL.rotation.z = -kanat; l.kR.rotation.z = kanat
+var _leylek_m := Vector3.INF
+# --- web calgiciAdim: düğün ve uğurlamada davulcu ile zurnacı meydanda çalar
+var calgicilar := []
+func calgici_adim():
+	var aktif: bool = _etk.get("tur", "") in ["dugun", "ugurlama"]
+	if calgicilar.is_empty():
+		if not aktif: return
+		for k in 2:
+			var t := insan_yap("e" + str(k * 2 + 1)); add_child(t.gr); t.gr.scale = Vector3.ONE * 0.95
+			var al := sahne_yukle("zurna" if k else "davul")
+			if al:
+				if k: al.position = Vector3(0, -0.12, 0.02); al.rotation.x = -1.2
+				else: al.position = Vector3(0.05, -0.05, 0.05)
+				t.kR.add_child(al)
+			calgicilar.append(t)
+	var m: Vector3 = _etk.get("yer", Vector3.ZERO); var f0 := simdi_ms() / 1000.0
+	for k in calgicilar.size():
+		var t: Dictionary = calgicilar[k]; t.gr.visible = aktif
+		if not aktif: continue
+		t.gr.position = Vector3(m.x + (0.35 if k else -0.35), 0, m.z - 1.05); t.gr.rotation.y = 0.0
+		var f := f0 * (5.0 if k else 8.0)
+		if k: t.kR.rotation.x = -1.9 + sin(f) * 0.08; t.kL.rotation.x = -1.7 + sin(f) * 0.08; t.gr.position.y = abs(sin(f * 0.5)) * 0.01
+		else: t.kR.rotation.x = -0.9; t.kL.rotation.x = -1.2 + max(0.0, sin(f)) * 0.9; t.gr.position.y = abs(sin(f * 0.5)) * 0.015
+# --- web lokmaciAdim: cenazede Lokmacı Samet mezarlık kapısının yanında arabasını kurar, kazanı karıştırır; defin bitince tepsiyle hayır lokması dağıtır
+var lokmaci := {}
+func lokmaci_adim():
+	var aktif: bool = _etk.get("tur", "") == "cenaze" and cenaze_gecen() >= 40
+	if lokmaci.is_empty():
+		if not aktif: return
+		var g := Node3D.new(); add_child(g)
+		var ar := sahne_yukle("lokma"); if ar: ar.scale = Vector3.ONE * float(OLCEK.get("lokma", 0.42)); g.add_child(ar)
+		var t := insan_yap("samet"); g.add_child(t.gr); t.gr.position = Vector3(0, 0, -0.3); t.gr.scale = Vector3.ONE * 0.95
+		var tp := sahne_yukle("tepsi"); if tp: tp.position = Vector3(0, -0.11, 0.03); tp.scale = Vector3.ONE * 0.6; t.kR.add_child(tp)
+		lokmaci = {"g": g, "t": t}
+	var g2: Node3D = lokmaci.g; g2.visible = aktif
+	if not aktif: return
+	var mez: Dictionary = _etk["mez"]; var aa: float = int(mez.get("rot", 0)) * PI / 2; var fv := Vector3(sin(aa), 0, cos(aa)); var sv := Vector3(cos(aa), 0, -sin(aa))
+	g2.position = kapi_poz(mez) + fv * 0.3 + sv * 0.85; g2.rotation.y = aa
+	var t2: Dictionary = lokmaci.t; var gc := cenaze_gecen()
+	if gc >= 140: var f := fmod((gc - 140) / 1.4, 1.0); t2.kR.rotation.x = -1.3 if f < 0.5 else -0.4; t2.kL.rotation.x = -0.6 + sin(gc * 6) * 0.15
+	else: t2.kR.rotation.x = -0.6 + sin(gc * 3) * 0.25; t2.kL.rotation.x = -0.5
 # --- web sandalAdim: her iskelenin önünde sandallı balıkçı daire çizerek kürek çeker, ara ara durup ağ atar
 var sandallar := {}
 func _sd_parca(ata: Node3D, pm: PrimitiveMesh, renk: String, p: Vector3) -> MeshInstance3D:
@@ -1873,7 +1953,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt)
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
 		if sahne_koylu(k, dt): continue
