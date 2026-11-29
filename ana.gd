@@ -6054,10 +6054,17 @@ func gun_isigi():
 	var h := oyun_saati()
 	var gnd: float = clamp(sin((h - 5.5) / 15.0 * PI), 0.0, 1.0)   # 5.5 doğuş, 20.5 batış
 	var gece := 1.0 - smoothstep(0.0, 0.25, gnd)
-	gunes.rotation_degrees = Vector3(-10 - 55 * gnd - 50 * gece, 35 + (h - 12) * 8 * (1.0 - gece), 0)  # ay tepeden vurur
+	# güneşin yönü web gunIsikAdim ile aynı: 5'te doğar, 20.5'te batar; gece ay ışığı AY_YON'dan
+	var fw := (h - 5.0) / 15.5; var yuk_h := sin(PI * fw)
+	var gun_w: float = smoothstep(-0.18, 0.22, yuk_h) if (h > 2.5 and h < 22.5) else 0.0
+	var az := PI * (0.15 + fw * 0.7)
+	var yon := Vector3(cos(az) * 0.9, 0.12 + max(0.0, yuk_h) * 0.9, sin(az) * 0.55).normalized() if gun_w > 0.02 else Vector3(-10, 14, -6).normalized()
+	gunes.basis = Basis.looking_at(-yon, Vector3.UP)
 	gunes.light_energy = 0.55 * smoothstep(0.0, 0.3, gnd) + 0.36 * gece  # gece mavi ay ışığı, gölgeli
-	gunes.light_color = Color.html("#ffe6c4").lerp(Color.html("#ff9a5a"), 1.0 - smoothstep(0.1, 0.5, gnd)).lerp(Color.html("#8798bd"), gece)
-	ortam_e.background_color = Color.html("#d3e1e6").lerp(Color.html("#e9b48c"), (1.0 - smoothstep(0.1, 0.4, gnd)) * (1.0 - gece)).lerp(Color.html("#0c1424"), gece)
+	# web gunIsikAdim: şafak/akşam kızıllığı yalnız güneş ufka çok yakınken (yuk≈0.12), akşam 19'da ışık hâlâ beyaza yakın
+	var yuk_w: float = max(0.0, sin(PI * (h - 5.0) / 15.5)); var safak: float = max(0.0, 1.0 - abs(yuk_w - 0.12) * 5.0) * (1.0 - gece)
+	gunes.light_color = Color.html("#ffe6c4").lerp(Color.html("#ffb070"), safak).lerp(Color.html("#8798bd"), gece)
+	ortam_e.background_color = Color.html("#d3e1e6").lerp(Color.html("#e8a066"), safak * 0.6).lerp(Color.html("#0c1424"), gece)
 	ortam_e.fog_light_color = ortam_e.background_color
 	ortam_e.ambient_light_color = Color.html("#a9ad9f").lerp(Color.html("#4c5874"), gece)
 	ortam_e.ambient_light_energy = 0.44 + 0.02 * gece
