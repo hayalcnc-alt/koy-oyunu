@@ -6504,6 +6504,7 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare == 15 and OS.get_cmdline_user_args().has("--uctest"): uc_test()
 	if kare > 20 and not _olaytik and OS.get_cmdline_user_args().has("--olaytik") and not sahne.is_empty() and sahne["faz"] == "bekle": _olaytik = true; sahne_tikla()
 	if kare == 12 and OS.get_cmdline_user_args().has("--eksik"): eksik_goster({"altin": 999999, "odun": 5, "alet": 999999, "peynir": 99999}, "Seviye 4 için")
 	if kare == 12 and OS.get_cmdline_user_args().has("--plan"):
@@ -7506,3 +7507,79 @@ func eksik_goster(c: Dictionary, baslik := ""):
 			var ad: String = {"odun": "odun", "tas": "taş", "altin": "altın", "alet": "alet"}.get(r, urun_ad(r).to_lower())
 			sat.append("%d %s — %s" % [int(ceil(float(c[r]) - sahip(r))), ad, nereden(r)])
 	modal_ac(baslik if baslik != "" else "Malzeme eksik", sat, [["Tamam", func(): pass]])
+# --- uçtan uca test (yalnız --uctest): düğmeleri metinle bulup basar, sonucu yazar
+func _dugme_bul(kok: Node, bas: String) -> Button:
+	for c in kok.find_children("*", "Button", true, false):
+		if (c as Button).is_visible_in_tree() and (c as Button).text.strip_edges().begins_with(bas): return c
+	return null
+func _bas(bas: String) -> bool:
+	var b := _dugme_bul(_kok_cl, bas)
+	if b == null: print("UC YOK: ", bas); return false
+	if b.disabled: print("UC KAPALI: ", bas); return false
+	b.pressed.emit(); return true
+func _bekle(n := 3):
+	for i in n: await get_tree().process_frame
+func uc_test():
+	var res: Dictionary = kayit_v["res"]; var env: Dictionary = kayit_v["env"]
+	# 1 inşa: çekmece → Ev kartı → yerleştir
+	var nb: int = kayit_v["b"].size(); insa_ac(); await _bekle()
+	var kart := _dugme_bul(insa_panel, "")
+	var evk: Button = null
+	for c in insa_panel.find_children("*", "Button", true, false):
+		for l in c.find_children("*", "Label", true, false):
+			if (l as Label).text == "Ev": evk = c
+	if evk: evk.pressed.emit()
+	await _bekle()
+	print("UC insa hayalet=", hayalet != null)
+	if hayalet:
+		for dz in range(-8, 9):
+			for dx in range(-8, 9):
+				var k := Vector2i(int(floor(hedef.x + YARI)) + dx, int(floor(hedef.z + YARI)) + dz)
+				if yer_uygun(k.x, k.y, 1): hayalet_tasi(k); break
+			if hayalet_karo != null and yer_uygun(hayalet_karo.x, hayalet_karo.y, 1): break
+		_bas("Yerleştir"); await _bekle()
+	print("UC ev eklendi: ", kayit_v["b"].size() - nb)
+	# 2 ambar sat
+	var a0 := float(res["altin"]); ambar_ac(); await _bekle(); _bas("Sat 1"); await _bekle(); print("UC sat1 altin +", float(kayit_v["res"]["altin"]) - a0)
+	a0 = float(kayit_v["res"]["altin"]); _bas("Hepsi"); await _bekle(); print("UC hepsi altin +", float(kayit_v["res"]["altin"]) - a0)
+	# 3 mandıra üret
+	var md = null
+	for b in kayit_v["b"]:
+		if b["tip"] == "mandira" and b.get("insa") == null: md = b; break
+	if md:
+		kayit_v["env"]["sut"] = 50; md["kuyruk"] = []; bina_goster(md); await _bekle()
+		var q0: int = md["kuyruk"].size(); _bas("Üret"); await _bekle(); print("UC uret kuyruk ", q0, " -> ", md["kuyruk"].size())
+	# 4 sipariş teslim
+	if kayit_v.get("siparis") is Array and kayit_v["siparis"].size() > 0:
+		var sp: Dictionary = kayit_v["siparis"][0]
+		for k in sp["istek"]: env_ekle(k, int(sp["istek"][k]))
+		var n0: int = kayit_v["siparis"].size(); siparis_ac(); await _bekle(); _bas("Teslim et"); await _bekle(); print("UC teslim siparis ", n0, " -> ", kayit_v["siparis"].size())
+	# 5 seviye düğmesi malzeme yok → eksik penceresi
+	var ev = null
+	for b in kayit_v["b"]:
+		if b["tip"] == "ev" and b.get("insa") == null and int(b.get("lv", 1)) < max_lv(b): ev = b; break
+	if ev:
+		var kay: Dictionary = (kayit_v["res"] as Dictionary).duplicate(); for r in ["odun", "tas", "alet"]: kayit_v["res"][r] = 0
+		bina_goster(ev); await _bekle(); _bas("⬆"); await _bekle(); print("UC eksik pencere=", _modal != null)
+		for r in kay: kayit_v["res"][r] = kay[r]
+		if _modal: _modal.queue_free(); _modal = null
+	# 6 keyif çipi
+	ust_keyif.pressed.emit(); await _bekle(); print("UC keyif pencere=", _modal != null); if _modal: _modal.queue_free(); _modal = null
+	# 7 köylü kartı takip
+	koylu_karti(koyluler[0]); await _bekle(); _bas("Takip et"); await _bekle(); print("UC takip=", takip_k != null); takip_k = null
+	# 8 plan yolları
+	plan_ac(); await _bekle(); var y0: int = kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size()
+	_bas("Yolları yaptır") or _bas("Asfalt yolları"); await _bekle(); print("UC plan yol +", kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size() - y0)
+	# 9 ekim: boş tarla yap ve ek
+	var t = null
+	for b in kayit_v["b"]:
+		if b["tip"] == "tarla" and b.get("insa") == null: t = b; break
+	if t:
+		t.erase("ekin"); ekim_ac(t); await _bekle()
+		var bug: Button = null
+		for c in insa_panel.find_children("*", "Button", true, false):
+			for l in c.find_children("*", "Label", true, false):
+				if (l as Label).text == "Buğday": bug = c
+		if bug: bug.pressed.emit()
+		await _bekle(); print("UC ekim ", t.get("ekin") is Dictionary)
+	print("UC BITTI")
