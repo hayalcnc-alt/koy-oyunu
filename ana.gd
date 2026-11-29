@@ -747,12 +747,12 @@ func koylu_ayarla():
 		var yasli: bool = i >= koyluler.size() - emekli
 		k["yasli"] = yasli
 		var yeni = null
-		if not yasli:
+		if not yasli and not izinli(i):
 			yeni = slotlar[j] if j < slotlar.size() else null
 			j += 1
 		var eski = k.get("isB")
 		if (int(yeni["id"]) if yeni != null else 0) != (int(eski["id"]) if eski != null else 0):
-			oduncu_birak(k); k["bekle"] = 0.0; k.erase("isD")
+			oduncu_birak(k); k["bekle"] = 0.0; k.erase("isD"); olta(k, false)
 			if yeni == null: k.erase("isB")
 			else: k["isB"] = yeni
 func kapi_poz(b: Dictionary) -> Vector3:
@@ -955,13 +955,13 @@ func is_adim(k: Dictionary, dt: float):
 	if k.isD == "is":
 		k.bL.rotation.x = 0.0; k.bR.rotation.x = 0.0
 		if k.has("bakis"):
-			k.gr.rotation.y = k.bakis; k.kR.rotation.x = -0.9 + sin(simdi_ms() / 1000.0 * 1.3 + k.faz) * 0.08; k.kL.rotation.x = -0.6
+			k.gr.rotation.y = k.bakis; k.kR.rotation.x = -0.9 + sin(simdi_ms() / 1000.0 * 1.3 + k.faz) * 0.08; k.kL.rotation.x = -0.6; olta(k, true)
 		else:
 			k["is2"] = float(k.get("is2", 0)) + dt * 6; k.kR.rotation.x = -0.6 - max(0.0, sin(float(k.is2))) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.7
 		if k.bekle <= 0:
 			var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
 			k["isH"] = kapi_poz(evler[koyluler.find(k) % evler.size()]) if not evler.is_empty() else k.gr.position
-			k["isD"] = "eve"; k["bekle"] = randf_range(2, 5)
+			k["isD"] = "eve"; k["bekle"] = randf_range(2, 5); olta(k, false)
 			if randf() < (0.9 if "--hayattest" in OS.get_cmdline_user_args() else 0.2) and hayat_sec(k): k["isD"] = ""
 	elif k.bekle <= 0: k["isD"] = ""
 	else:
@@ -1385,7 +1385,8 @@ func kahve_hamam_sirasi():
 		for i in koyluler.size():
 			var k: Dictionary = koyluler[i]
 			if i % 2 == 1 or k.get("insaB") != null or _hamam_sira.has(i) or j >= 10: continue
-			if h >= 14.0 and (k.get("yasli", false) or (h >= 17.0 and k.get("isB") == null)): _kahve_sira[i] = j; j += 1
+			var ip := izin_plan(i)
+			if (h >= 14.0 and (k.get("yasli", false) or (h >= 17.0 and k.get("isB") == null)) and ip == "") or ip == "kahve": _kahve_sira[i] = j; j += 1
 func kahve_hamam_koylu(k: Dictionary, dt: float) -> bool:
 	var ki := koyluler.find(k)
 	if _hamam_sira.has(ki):
@@ -2166,6 +2167,7 @@ func koylu_adim(dt: float):
 		if k.get("insaB") != null:
 			if k.get("od") != null: oduncu_birak(k)
 			insaat_adim(k, dt); continue
+		if izin_koylu(k, dt): continue
 		if kahve_hamam_koylu(k, dt): continue
 		if meydan_koylu(k, dt): continue
 		var isb = k.get("isB")
@@ -6453,3 +6455,117 @@ func lamba_isik_adim(gece: float):
 		var L: OmniLight3D = lamba_isiklar[k]
 		if k < l.size(): L.visible = true; L.position = Vector3(l[k][1].x, 0.7, l[k][1].z); L.light_energy = 1.2 * gece
 		else: L.visible = false
+# --- web izin günleri: her köylünün haftada bir izin günü var; o gün kendi aktivitesini seçer (balık, ziyaret, kahve, gezinti, dinlenme)
+const GUN_ADI := ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+func izin_gunu(i: int) -> int: return (i * 3 + 1) % 7
+func izinli(i: int) -> bool:
+	if "--izintest" in OS.get_cmdline_user_args(): return i < 12
+	return i >= 0 and izin_gunu(i) == gun_no() % 7
+var _izin_gun := -1
+var _izin_m := {}
+var _izin_n := 0
+func izin_plan(i: int) -> String:
+	if i < 0 or i >= koyluler.size() or not izinli(i) or kayit_v.is_empty(): return ""
+	var g := gun_no()
+	if _izin_gun != g or _izin_n != koyluler.size(): _izin_gun = g; _izin_m = {}; _izin_n = koyluler.size()
+	if _izin_m.has(i): return _izin_m[i]
+	var k: Dictionary = koyluler[i]; var kadin := i % 2 == 1; var yasli: bool = k.get("yasli", false) and not "--izintest" in OS.get_cmdline_user_args()
+	var ev_say := 0
+	for b in kayit_v["b"]:
+		if ev_mi(b["tip"]) and b.get("insa") == null: ev_say += 1
+		if ev_say > 1: break
+	var sec := []
+	if not kadin and not yasli and int(kayit_v.get("lv", 1) if kayit_v.get("lv") != null else 1) >= 4 and not "kamp" in _izin_m.values(): sec.append(["kamp", 3])
+	if not kadin and bina_var("kahvehane"): sec.append(["kahve", 5 if yasli else 3])
+	if not irmak_seg.is_empty() and not yasli: sec.append(["balik", 1 if kadin else 3])
+	if ev_say > 1: sec.append(["ziyaret", 4 if kadin else 2])
+	sec.append(["gezinti", 2]); sec.append(["dinlen", 3 if yasli else 1])
+	# web ile aynı sonuç: JS çarpımı double, sonra 32 bit
+	var hh: int = (int(fmod(float(g) * 2654435761.0, 4294967296.0)) ^ (i * 40503 + 977)) & 0xffffffff
+	hh = int(fmod(float(hh ^ (hh >> 15)) * 2246822519.0, 4294967296.0)) & 0xffffffff; hh ^= hh >> 13
+	if "--izintest" in OS.get_cmdline_user_args() and i == 0: print("IZINSEC ", sec)
+	var top := 0.0
+	for x in sec: top += x[1]
+	var v: float = (hh % 1000) / 1000.0 * top; var sonuc: String = sec[sec.size() - 1][0]
+	for x in sec:
+		if v < x[1]: sonuc = x[0]; break
+		v -= x[1]
+	_izin_m[i] = sonuc; return sonuc
+func izin_balik_yeri(i: int):
+	if irmak_seg.is_empty(): return null
+	var m := Vector3.ZERO
+	for b in kayit_v["b"]:
+		if ev_mi(b["tip"]) and b.get("insa") == null: m = bina_merkez(b); break
+	var l := []
+	for j in irmak_seg.size():
+		var q: Array = irmak_seg[j]; var c: Vector2 = (q[0] + q[1]) / 2
+		l.append([c.distance_squared_to(Vector2(m.x, m.z)), j])
+	l.sort_custom(func(a, b): return a[0] < b[0]); l = l.slice(0, 14)
+	for t in l.size():
+		var q: Array = irmak_seg[l[(t + i * 3 + gun_no()) % l.size()][1]]; var A: Vector2 = q[0]; var B: Vector2 = q[1]
+		var D := B - A; var L: float = max(1e-6, D.length()); var n := Vector2(-D.y / L, D.x / L)
+		for sg in [1.0, -1.0]:
+			var p: Vector2 = (A + B) / 2 + n * 0.85 * sg
+			var xi := int(floor(p.x + YARI)); var zi := int(floor(p.y + YARI))
+			if xi < 0 or zi < 0 or xi >= WN or zi >= WN: continue
+			var ti := zi * WN + xi
+			if int(arazi_t[ti]) != 1 or karo_bina.has(ti) or yol_serit.has(ti): continue
+			var im := irmak_mesafe(p.x, p.y)
+			if im < 0.84 or im > 1.3: continue
+			return {"p": Vector3(p.x, 0, p.y), "bak": atan2(-n.x * sg, -n.y * sg)}
+	return null
+func izin_bitir(k: Dictionary):
+	if not k.has("izinD"): return
+	k.erase("izinD"); k.erase("izinVardi"); k.gr.visible = true; k.gr.position.y = 0; olta(k, false)
+	k.bL.rotation.x = 0; k.bR.rotation.x = 0; k.kL.rotation.x = 0; k.kR.rotation.x = 0; k.bekle = 0.0
+func izin_koylu(k: Dictionary, dt: float) -> bool:
+	var i := koyluler.find(k); var plan := izin_plan(i); var h := oyun_saati()
+	if "--izintest" in OS.get_cmdline_user_args() and str(k.get("_izp", "-")) != plan: k["_izp"] = plan; print("IZINPLAN ", i, " ", plan)
+	if plan in ["", "kamp", "kahve", "gezinti"] or h < 8.5 or h > 20:
+		izin_bitir(k); return false
+	if k.get("od") != null: oduncu_birak(k)
+	if plan == "balik":
+		if not k.has("izinY") or int(k.get("izinGun", -1)) != gun_no(): k["izinY"] = izin_balik_yeri(i); k["izinGun"] = gun_no()
+		var y = k["izinY"]
+		if y == null: izin_bitir(k); return false
+		k["izinD"] = "balik"
+		if not k.get("izinVardi", false):
+			if "--izintest" in OS.get_cmdline_user_args(): k.gr.position = y.p
+			if koylu_yuru(k, y.p, dt): k["izinVardi"] = true
+			return true
+		k.gr.position = Vector3(y.p.x, -0.05, y.p.z); k.gr.rotation.y = y.bak
+		if "--izintest" in OS.get_cmdline_user_args() and not kayit_v.has("_izt"): kayit_v["_izt"] = 1; print("IZIN balik ", i, " ", y.p); hedef = y.p; kamera_guncelle()
+		k.bL.rotation.x = -1.4; k.bR.rotation.x = -1.4
+		k.kR.rotation.x = -0.9 + sin(simdi_ms() / 1000.0 * 1.3 + float(k.faz)) * 0.08; k.kL.rotation.x = -0.6; olta(k, true)
+		return true
+	# ziyaret / dinlenme: bir evin kapısına gidip içeride vakit geçirir; öğlen bir ara dışarı çıkar
+	var evler: Array = kayit_v["b"].filter(func(b): return ev_mi(b["tip"]) and b.get("insa") == null)
+	if evler.is_empty(): izin_bitir(k); return false
+	var ev: Dictionary = evler[i % evler.size()] if plan == "dinlen" else evler[(i * 7 + gun_no() + 1) % evler.size()]
+	if h > 12.5 and h < 13.5:
+		if k.has("izinD"): k.gr.visible = true; k["izinVardi"] = false
+		return false
+	k["izinD"] = plan
+	if not k.get("izinVardi", false):
+		k.gr.visible = true
+		if koylu_yuru(k, kapi_poz(ev), dt): k["izinVardi"] = true; k.gr.visible = false
+		return true
+	k.gr.visible = false; return true
+# web oltaGeo: balık tutan köylünün sağ elinde olta
+var _olta_mt := {}
+func olta(k: Dictionary, acik: bool):
+	var o = k.get("oltaN")
+	if not acik:
+		if is_instance_valid(o): o.visible = false
+		return
+	if not is_instance_valid(o):
+		if _olta_mt.is_empty():
+			var a := StandardMaterial3D.new(); a.albedo_color = Color.html("#8a5a32"); var b := StandardMaterial3D.new(); b.albedo_color = Color.html("#e8e8e0"); b.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_olta_mt = {"a": a, "b": b}
+		o = Node3D.new(); o.position = Vector3(0, -0.12, 0.01); o.rotation.x = PI / 2 + 0.5
+		var c := CylinderMesh.new(); c.top_radius = 0.005; c.bottom_radius = 0.009; c.height = 0.62; c.radial_segments = 5; c.rings = 1; c.material = _olta_mt.a
+		var m := MeshInstance3D.new(); m.mesh = c; m.position.y = 0.31; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.add_child(m)
+		var ip := BoxMesh.new(); ip.size = Vector3(0.002, 0.3, 0.002); ip.material = _olta_mt.b
+		var m2 := MeshInstance3D.new(); m2.mesh = ip; m2.position = Vector3(0, 0.48, 0.08); m2.rotation.x = 0.5; m2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.add_child(m2)
+		k.kR.add_child(o); k["oltaN"] = o
+	o.visible = true
