@@ -2632,24 +2632,27 @@ func arayuz_kur():
 	var xf := StyleBoxFlat.new(); xf.bg_color = Color(0.96, 0.77, 0.26); xf.set_corner_radius_all(4); ust_xp.add_theme_stylebox_override("fill", xf); pv.add_child(ust_xp)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP; p.gui_input.connect(func(o): if (o is InputEventMouseButton and o.pressed) or (o is InputEventScreenTouch and o.pressed): hedef_ac())
 	var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 8); ustv.add_child(r2)
-	for k in ["altin", "odun", "tas", "nufus"]: ust_cip[k] = cip_yap(r2, k)
+	ust_cip["altin"] = cip_yap(r1, "altin")
+	for k in ["odun", "tas", "nufus"]: ust_cip[k] = cip_yap(r2, k)
 	var r3 := HBoxContainer.new(); ustv.add_child(r3); ust_cip["ambar"] = cip_yap(r3, "ambar")
-	var sp := PanelContainer.new(); sp.add_theme_stylebox_override("panel", cip_stil()); sp.set_anchors_preset(Control.PRESET_TOP_RIGHT); sp.offset_left = -300; sp.offset_right = -14; sp.grow_horizontal = Control.GROW_DIRECTION_BEGIN; sp.offset_top = 14; cl.add_child(sp)
-	var sh := HBoxContainer.new(); sp.add_child(sh); sh.add_child(ikon_yap("saat", 34))
+	var sp := PanelContainer.new(); sp.add_theme_stylebox_override("panel", cip_stil()); sp.set_anchors_preset(Control.PRESET_TOP_RIGHT); sp.offset_left = -190; sp.offset_right = -14; sp.grow_horizontal = Control.GROW_DIRECTION_BEGIN; sp.offset_top = 92; cl.add_child(sp)
+	var sh := HBoxContainer.new(); sp.add_child(sh)
+	ust_mevsim = TextureRect.new(); ust_mevsim.custom_minimum_size = Vector2(36, 36); ust_mevsim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ust_mevsim.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; sh.add_child(ust_mevsim)
+	ust_ay = TextureRect.new(); ust_ay.custom_minimum_size = Vector2(32, 32); ust_ay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ust_ay.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ust_ay.texture = load("res://ikon/urun/ay.png"); sh.add_child(ust_ay)
 	ust_saat = Label.new(); ust_saat.add_theme_font_size_override("font_size", 27); ust_saat.add_theme_color_override("font_color", Color(1, 0.96, 0.88)); sh.add_child(ust_saat)
 	# keyif çipi (web mutluCip): dokununca nedenleri gösterir
-	ust_keyif = Button.new(); ust_keyif.add_theme_font_size_override("font_size", 25); ust_keyif.add_theme_color_override("font_color", Color(1, 0.96, 0.88))
+	ust_keyif = Button.new(); ust_keyif.expand_icon = false; ust_keyif.add_theme_constant_override("icon_max_width", 38); ust_keyif.add_theme_font_size_override("font_size", 25); ust_keyif.add_theme_color_override("font_color", Color(1, 0.96, 0.88))
 	var ks := cip_stil(); ust_keyif.add_theme_stylebox_override("normal", ks); ust_keyif.add_theme_stylebox_override("hover", ks); ust_keyif.add_theme_stylebox_override("pressed", ks)
-	ust_keyif.set_anchors_preset(Control.PRESET_TOP_RIGHT); ust_keyif.offset_left = -290; ust_keyif.offset_right = -92; ust_keyif.offset_top = 126; ust_keyif.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ust_keyif.set_anchors_preset(Control.PRESET_TOP_RIGHT); ust_keyif.offset_left = -100; ust_keyif.offset_right = -14; ust_keyif.offset_top = 162; ust_keyif.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ust_keyif.pressed.connect(goc_pencere); cl.add_child(ust_keyif)
 	var ab := Button.new(); ab.icon = load("res://ikon/ayar.svg"); ab.expand_icon = true; ab.custom_minimum_size = Vector2(64, 64)
 	ab.add_theme_stylebox_override("normal", ks); ab.add_theme_stylebox_override("hover", ks); ab.add_theme_stylebox_override("pressed", ks)
-	ab.set_anchors_preset(Control.PRESET_TOP_RIGHT); ab.offset_left = -78; ab.offset_right = -14; ab.offset_top = 126; ab.offset_bottom = 190; ab.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ab.set_anchors_preset(Control.PRESET_TOP_RIGHT); ab.offset_left = -78; ab.offset_right = -14; ab.offset_top = 14; ab.offset_bottom = 78; ab.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ab.pressed.connect(ayar_ac); cl.add_child(ab)
 	# web'deki 🎯 düğmesi: aşama hedefleri
 	var hb := Button.new(); hb.icon = load("res://ikon/hedef.svg"); hb.expand_icon = true; hb.custom_minimum_size = Vector2(64, 64)
 	hb.add_theme_stylebox_override("normal", ks); hb.add_theme_stylebox_override("hover", ks); hb.add_theme_stylebox_override("pressed", ks)
-	hb.set_anchors_preset(Control.PRESET_TOP_RIGHT); hb.offset_left = -78; hb.offset_right = -14; hb.offset_top = 200; hb.offset_bottom = 264; hb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hb.set_anchors_preset(Control.PRESET_TOP_RIGHT); hb.offset_left = -78; hb.offset_right = -14; hb.offset_top = 232; hb.offset_bottom = 296; hb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hb.pressed.connect(hedef_ac); cl.add_child(hb)
 	ust_guncelle()
 	# alt menü: Siparişler, İNŞA, Ambar (şimdilik görsel)
@@ -4305,19 +4308,23 @@ func seviye_modal(lv: int, odul: int):
 	bt.pressed.connect(func(): p.queue_free()); v.add_child(bt)
 # --- köy olayları + gazete: web OLAYLAR/olayAdim/gazete/gazeteAdim — en sık 15 dakikada bir, iki seçenekli kısa olay; sonuç hiçbir zaman ceza değil
 var _modal: Control
-func modal_ac(baslik: String, satirlar: Array, butonlar: Array):
+func modal_ac(baslik: String, satirlar: Array, butonlar: Array, ikon := ""):
 	if _modal: _modal.queue_free()
+	# web .modal: arkası kararır, pencere ortada; isteğe bağlı üstte büyük ikon (web .kupa)
+	var kar := ColorRect.new(); kar.color = Color(0.08, 0.05, 0.02, 0.45); kar.set_anchors_preset(Control.PRESET_FULL_RECT); kar.mouse_filter = Control.MOUSE_FILTER_STOP; _kok_cl.add_child(kar); kar.z_index = 50
 	var p := PanelContainer.new(); p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(640, 0); p.grow_horizontal = Control.GROW_DIRECTION_BOTH; p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var st := kutu_stil(Color(1.0, 0.96, 0.86), 30); st.border_color = Color(0.72, 0.52, 0.28); st.set_border_width_all(5); st.content_margin_left = 30; st.content_margin_right = 30; st.content_margin_top = 24; st.content_margin_bottom = 24
-	p.add_theme_stylebox_override("panel", st); _kok_cl.add_child(p); _modal = p; p.z_index = 50
+	p.add_theme_stylebox_override("panel", st); kar.add_child(p); _modal = kar
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 14); p.add_child(v)
+	if ikon != "" and FileAccess.file_exists("res://ikon/urun/%s.png" % ikon):
+		var ik := urun_ikon(ikon, 96); ik.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; v.add_child(ik)
 	var b := etiket(v, baslik, 44, Color(0.45, 0.28, 0.08)); b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for s in satirlar: etiket(v, s, 28)
 	for d in butonlar:
 		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 28); bt.custom_minimum_size = Vector2(0, 76); bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var yb := kutu_stil(Color(0.36, 0.66, 0.26) if d.size() < 3 else Color(0.55, 0.42, 0.3), 22); bt.add_theme_stylebox_override("normal", yb); bt.add_theme_stylebox_override("hover", yb); bt.add_theme_stylebox_override("pressed", yb)
 		var f: Callable = d[1]
-		bt.pressed.connect(func(): p.queue_free(); _modal = null; f.call()); v.add_child(bt)
+		bt.pressed.connect(func(): kar.queue_free(); _modal = null; f.call()); v.add_child(bt)
 func emoji_sil(s: String) -> String:
 	var o := ""
 	for ch in s:
@@ -5876,16 +5883,26 @@ func ust_guncelle():
 	var et := 0
 	for k in (kayit_v.get("env", {}) as Dictionary): et += int(kayit_v["env"][k])
 	ust_cip["ambar"].text = noktali(et)
+	var hz: Dictionary = sonuc.get("hiz", {})
+	for r in ["odun", "tas"]:
+		var v: float = float(hz.get(r, 0)); ust_alt[r].text = ("+%d/dk" % int(round(v * 60))) if v > 0.005 else ""; ust_alt[r].visible = v > 0.005
+	ust_alt["nufus"].text = "köylü"; ust_alt["nufus"].visible = true; ust_alt["ambar"].text = "ambar"; ust_alt["ambar"].visible = true
 	if ust_xp: ust_xp.value = clamp(float(kayit_v.get("xp", 0) if kayit_v.get("xp") != null else 0) / max(1.0, xp_gerek(klv())), 0.0, 1.0)
 	saat_guncelle()
 func saat_guncelle():
 	if ust_saat == null: return
-	var h := oyun_saati(); ust_saat.text = " %s · %02d:%02d" % [mevsim()["ad"], int(h), int(fmod(h, 1.0) * 60)]
+	var h := oyun_saati(); ust_saat.text = " %02d:%02d" % [int(h), int(fmod(h, 1.0) * 60)]
+	var mi := int(mevsim()["i"]); if ust_mevsim and ust_mevsim.get_meta("i", -1) != mi: ust_mevsim.texture = load("res://ikon/urun/mevsim%d.png" % mi); ust_mevsim.set_meta("i", mi)
+	if ust_ay: ust_ay.visible = gece_oran() > 0.5
 	if ust_keyif and not kayit_v.is_empty() and not VERI.is_empty():
 		var p := memnun_puan(); var gh := goc_hafta()
-		ust_keyif.text = "Keyif %%%d" % int(p) + ((" · +%s" % noktali(gh[0])) if gh[0] > 0 else "") + ((" −%d" % gh[1]) if gh[1] > 0 else "")
+		var yz := "iyi" if p >= 80 else ("orta" if p >= 60 else ("notr" if p >= 40 else "kotu"))
+		if ust_keyif.get_meta("yz", "") != yz: ust_keyif.icon = load("res://ikon/urun/yuz_%s.png" % yz); ust_keyif.set_meta("yz", yz)
+		ust_keyif.text = ((" +%s" % noktali(gh[0])) if gh[0] > 0 else "") + ((" −%d" % gh[1]) if gh[1] > 0 else "")
 		ust_keyif.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if p >= 60 else (Color(1, 0.96, 0.88) if p >= 40 else Color(1, 0.55, 0.45)))
 var ust_lv: Label
+var ust_mevsim: TextureRect
+var ust_ay: TextureRect
 var ust_xp: ProgressBar
 var ust_saat: Label
 var ust_keyif: Button
@@ -5894,10 +5911,15 @@ func cip_stil() -> StyleBoxFlat:
 	var s := kutu_stil(Color(0.22, 0.15, 0.09, 0.82), 22); s.content_margin_left = 12; s.content_margin_right = 14; s.content_margin_top = 6; s.content_margin_bottom = 6; return s
 func ikon_yap(ad: String, boy: int) -> TextureRect:
 	var t := TextureRect.new(); t.texture = load("res://ikon/%s.svg" % ad); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.custom_minimum_size = Vector2(boy, boy); return t
+var ust_alt := {}
 func cip_yap(ata: Control, ad: String) -> Label:
+	# web .kaynak: ikon, kalın miktar, altında küçük yazı (+36/dk, köylü, ambar)
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", cip_stil()); ata.add_child(p)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); p.add_child(h); h.add_child(ikon_yap(ad, 36))
-	var l := Label.new(); l.add_theme_font_size_override("font_size", 27); l.add_theme_color_override("font_color", Color(1, 0.96, 0.88)); h.add_child(l); return l
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", -6); v.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(v)
+	var l := Label.new(); l.add_theme_font_size_override("font_size", 27); l.add_theme_color_override("font_color", Color(1, 0.96, 0.88)); v.add_child(l)
+	var a := Label.new(); a.add_theme_font_size_override("font_size", 17); a.add_theme_color_override("font_color", Color.html("#9be08a") if ad in ["odun", "tas"] else Color(1, 0.96, 0.88, 0.8)); a.visible = false; v.add_child(a); ust_alt[ad] = a
+	return l
 
 func bina_goster(b: Dictionary):
 	hesapla()
@@ -7057,4 +7079,4 @@ func goc_pencere():
 	if not iyi.is_empty(): sat.append("%s çeken şeyler: " % yer + " · ".join(iyi.map(func(x): return str(x[1]).split(" (")[0])))
 	var ek: Array = m["eksik"]
 	if not ek.is_empty(): sat.append("Kurulursa daha çok aile gelir: " + " · ".join(ek.slice(0, 5).map(func(x): return str(x[2]))))
-	modal_ac("Gelen ve giden aileler", sat, [["Tamam", func(): pass, "gri"]])
+	modal_ac("Gelen ve giden aileler", sat, [["Tamam", func(): pass, "gri"]], "kamyon")

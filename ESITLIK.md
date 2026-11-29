@@ -91,3 +91,4 @@ Godot'ya geçiş ancak bu listenin tamamı [x] olunca ve kullanıcı onaylayınc
 - [x] Tarla ekim paneli web #ekimPanel gibi: ayrı “Ne ekelim?” çekmecesi, 4 sütun ekin kartları (ikon, ad, ⏱ süre, tohum altını), kilitliler gri + 🔒 Seviye; altta “Sadece bu tarla” / “Boş tarlaların hepsi”, Taşı ve Yık.
 - [x] Hayvan binası paneli web .hayvanlar gibi: her hayvan küçük kart (hayvan ikonu + kalan süre / Aç / hazır; aç turuncu, hazır yeşil kenar), “Kendi kendine beslensin”, yan yana yem ikonlu “Besle (N)” ve “Topla”.
 - [x] Keyif çipi web gibi “Gelen ve giden aileler” penceresini açar (bu hafta gelen/göçen, durum, şikâyetler, çeken şeyler, kurulursa gelir); çipte haftalık +gelen −göçen.
+- [x] Üst çubuk web düzeninde: altın birinci satırda, odun/taş altında yeşil “+N/dk”, köylü ve ambar kutularında alt yazı; sağda ⚙ en üstte, altında mevsim ikonu (gece 🌙) + saat çipi, keyif yüzü (😀🙂😐🙁) + haftalık göç, hedef. Modal pencerelerin arkası kararıyor; göç penceresinde kamyon ikonu.
