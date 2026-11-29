@@ -4352,9 +4352,10 @@ func gazete_adim():
 	var yil := int(floor((bugun - int(kayit_v["ilkGun"])) / 8.0)) + 1; var m := mevsim()
 	var sat := ["%s · %d. yıl · %s" % [m["ad"], yil, GUN_AD[bugun % 7]]]
 	for g in dun.slice(-8): sat.append("• " + emoji_sil(str(g["m"])))
-	modal_ac("%s Gazetesi" % str(kayit_v.get("ad", "Köy") if kayit_v.get("ad") != null else "Köy"), sat, [["Okudum", func(): pass]])
+	modal_ac("%s Gazetesi" % str(kayit_v.get("ad", "Köy") if kayit_v.get("ad") != null else "Köy"), sat, [["Okudum", func(): pass]], "gazete")
 	kayit_yaz_koy()
 var _gazete_zorlandi := false
+var _olaytik := false
 # Türkçe ek uyumu: Ayşe'nin, Ahmet'in, Saniye'yi
 const UNLU := "aeıioöuüâîû"
 func son_unlu(ad: String) -> String:
@@ -4554,13 +4555,13 @@ func statu_kontrol():
 	var ad: String = str(kayit_v.get("ad", "")) if kayit_v.get("ad") != null else ""
 	if kayit_v.get("ilce", false) == true and kayit_v.get("sehir", false) != true and sehir_mi():
 		kayit_v["sehir"] = true; ses("gorev"); kayit_yaz_koy(); ev_yeniden_ciz(); gazete("%s artık bir şehir! Köyden indik, şehre vardık." % (ad if ad != "" else "İlçemiz"))
-		modal_ac("Tebrikler, artık bir şehirsin!", ["Nüfusun %s oldu." % noktali(nufus_say()), "Bir çadırla başlayan oba; mezra, köy, kasaba, ilçe derken koca bir şehir oldu. Köyden indin, şehre vardın!"], [["Harika!", func(): pass]])
+		modal_ac("Tebrikler, artık bir şehirsin!", ["Nüfusun %s oldu." % noktali(nufus_say()), "Bir çadırla başlayan oba; mezra, köy, kasaba, ilçe derken koca bir şehir oldu. Köyden indin, şehre vardın!"], [["Harika!", func(): pass]], "kupa_sehir")
 	elif kayit_v.get("kasaba", false) == true and kayit_v.get("ilce", false) != true and nufus_say() >= ILCE_NUFUS:
 		kayit_v["ilce"] = true; ses("gorev"); kayit_yaz_koy(); ev_yeniden_ciz(); gazete("%s artık bir ilçe!" % (ad if ad != "" else "Kasabamız"))
-		modal_ac("Tebrikler, artık ilçesin!", ["Nüfusun %s oldu." % noktali(nufus_say()), "İnşa → İlçe bölümü açıldı: Esnaf Odası ve Rezidans (her seviye 2000 kişi). Şehir olmak için nüfusu rezidanslarla büyüt."], [["Harika!", func(): pass]])
+		modal_ac("Tebrikler, artık ilçesin!", ["Nüfusun %s oldu." % noktali(nufus_say()), "İnşa → İlçe bölümü açıldı: Esnaf Odası ve Rezidans (her seviye 2000 kişi). Şehir olmak için nüfusu rezidanslarla büyüt."], [["Harika!", func(): pass]], "kupa_ilce")
 	elif kayit_v.get("kasaba", false) != true and nufus_say() >= KASABA_NUFUS:
 		kayit_v["kasaba"] = true; ses("gorev"); kayit_yaz_koy(); ev_yeniden_ciz(); gazete("%s nüfusu %s oldu, artık kasaba!" % [ad if ad != "" else "Köyümüz", noktali(nufus_say())])
-		modal_ac("Tebrikler, artık kasabasın!", ["Nüfusun %s oldu." % noktali(nufus_say()), "İnşa → Kasaba bölümü açıldı: belediye, lise, sağlık ocağı, itfaiye, karakol, otogar, fabrika, asfalt yol ve Konut Sitesi (her seviye 400 kişi).", "Apartmanlar artık 5 kata kadar büyüyebilir."], [["Harika!", func(): pass]])
+		modal_ac("Tebrikler, artık kasabasın!", ["Nüfusun %s oldu." % noktali(nufus_say()), "İnşa → Kasaba bölümü açıldı: belediye, lise, sağlık ocağı, itfaiye, karakol, otogar, fabrika, asfalt yol ve Konut Sitesi (her seviye 400 kişi).", "Apartmanlar artık 5 kata kadar büyüyebilir."], [["Harika!", func(): pass]], "kupa_kasaba")
 func hedef_ac():
 	var n := nufus_say(); var kap := nufus_kapasite(); var ad := statu_adi(); var h := {}
 	if ad == "Oba": h = {"ad": "Mezra", "nuf": 15, "bina": [], "ipucu": "Ev kur, aile büyüsün; akrabalar gelip yerleşir."}
@@ -4771,9 +4772,9 @@ func sahne_tikla():
 			if sahne.is_empty() or sahne["faz"] != "bekle": return
 			var od := olay_odul(sec[2]); gazete(("%s %s" if str(v["b"]).ends_with("!") else "%s: %s") % [v["b"], sec[1]])
 			sahne["faz"] = "cozum"; sahne["t"] = 0.0; ses("gorev")
-			modal_ac(v["b"], [sec[1], od], [["Güzel!", func(): pass]])
+			modal_ac(v["b"], [sec[1], od], [["Güzel!", func(): pass]], "olay_" + str(sahne.get("id", "")))
 		bt.append([sec[0], sf])
-	modal_ac(v["b"], [v["m"]], bt)
+	modal_ac(v["b"], [v["m"]], bt, "olay_" + str(sahne.get("id", "")))
 func sahne_dokundu(ekran: Vector2) -> bool:
 	if sahne.is_empty() or sahne["faz"] != "bekle": return false
 	var p: Vector3 = sahne["yer"] + Vector3(0, 0.6, 0)
@@ -5095,7 +5096,7 @@ func olum_kontrol():
 	kayit_v["cenaze"] = {"gun": bugun, "ad": ad}; gazete("%s Hakk'ın rahmetine kavuştu." % ad)
 	kayit_v["kayip"] = int(kayit_v.get("kayip", 0) if kayit_v.get("kayip") != null else 0) + 1; kayit_v["sonOlum"] = bugun
 	hesapla(); kayit_yaz_koy()
-	modal_ac("Vefat haberi", ["Köyümüzden %s Hakk'ın rahmetine kavuştu." % ad, "Cenazesi bugün öğle namazından sonra kaldırılacak. Bütün köy mezarlıkta toplanıp defnedecek." if mez else "Köyde mezarlık yok! Defin için Mezarlık kurmalısın."], [["Allah rahmet eylesin", func(): pass]])
+	modal_ac("Vefat haberi", ["Köyümüzden %s Hakk'ın rahmetine kavuştu." % ad, "Cenazesi bugün öğle namazından sonra kaldırılacak. Bütün köy mezarlıkta toplanıp defnedecek." if mez else "Köyde mezarlık yok! Defin için Mezarlık kurmalısın."], [["Allah rahmet eylesin", func(): pass]], "vefat")
 # mezar taşları (web mezarTaslari/MEZAR_YER): her mezarlık bölümünde 4×3 mezar; dolunca yanına yeni bölüm açılır (mezarYeriAc)
 var MEZAR_YER := []
 func mezar_ciz():
@@ -6503,6 +6504,7 @@ func _process_devam(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare > 20 and not _olaytik and OS.get_cmdline_user_args().has("--olaytik") and not sahne.is_empty() and sahne["faz"] == "bekle": _olaytik = true; sahne_tikla()
 	if kare == 12 and OS.get_cmdline_user_args().has("--eksik"): eksik_goster({"altin": 999999, "odun": 5, "alet": 999999, "peynir": 99999}, "Seviye 4 için")
 	if kare == 12 and OS.get_cmdline_user_args().has("--plan"):
 		plan_ac()
