@@ -91,6 +91,7 @@ func cevre_kur():
 	ortam.environment = e; add_child(ortam); ortam_e = e
 
 func web_kaydi_ciz(ad: String):
+	var _yt := Time.get_ticks_msec(); var _yo := ""
 	# web oyununun kaydını aç: arazi karoları + binalar aynı yerlerinde
 	var yol_ := "res://kayitlar/%s.json" % ad
 	if ad == "ornek" and FileAccess.file_exists("user://koy.json"): yol_ = "user://koy.json"
@@ -114,8 +115,10 @@ func web_kaydi_ciz(ad: String):
 	yol_serit_ham = {}
 	for b in v["b"]:
 		if b["tip"] in ["yol", "asfalt", "kopru"]: yol_serit_ham[int(b["z"]) * WN + int(b["x"])] = true
+	if _perf_yuk: _yo += "%s %d  " % ["kayit", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	irmak_egri_kur(v); var bant := irmak_bant(t); irmak_bant_k = bant
 	# kara karoları tek ağda; deniz düz su; dere (4) suyla; derenin çevresi oyulmuş yatak (irmak_yatak)
+	if _perf_yuk: _yo += "%s %d  " % ["dere_bant", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for z in WN:
 		for x in WN:
@@ -133,6 +136,7 @@ func web_kaydi_ciz(ad: String):
 	if not bant.is_empty():
 		var ym := MeshInstance3D.new(); ym.mesh = irmak_yatak(t, bant); ym.set_surface_override_material(0, mt); add_child(ym)
 	# deniz: kara maskesini bulanıklaştır (kıyıya uzaklık), web'deki su shader'ı
+	if _perf_yuk: _yo += "%s %d  " % ["kara", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	var img := Image.create(WN, WN, false, Image.FORMAT_RF)
 	var km := PackedFloat32Array(); km.resize(WN * WN)
 	for i in WN * WN: km[i] = 1.0 if int(t[i]) > 0 else 0.0  # dere kara sayılır: köpük çıkmasın
@@ -153,6 +157,7 @@ func web_kaydi_ciz(ad: String):
 	var su := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(420, 420); pm.subdivide_width = 170; pm.subdivide_depth = 170; su.mesh = pm; su.position.y = -0.24
 	var sm := ShaderMaterial.new(); sm.shader = load("res://su.gdshader"); sm.set_shader_parameter("kara", ImageTexture.create_from_image(img)); su.material_override = sm; add_child(su)
 	# kıyı: denize bakan karolar kum, kara kenarlarında toprak yan duvar
+	if _perf_yuk: _yo += "%s %d  " % ["su", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	var kum_st := SurfaceTool.new(); kum_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var yan_st := SurfaceTool.new(); yan_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var yanb := kutu_m(1.0, 0.6, 1.0)
@@ -191,6 +196,7 @@ func web_kaydi_ciz(ad: String):
 	var kmt := StandardMaterial3D.new(); kmt.roughness = 1.0; kmt.albedo_texture = load("res://doku/kum.png"); kmt.uv1_triplanar = true; kmt.uv1_world_triplanar = true; kmt.uv1_scale = Vector3.ONE * 0.6; kmt.albedo_color = Color.html("#cdb588"); kum.material_override = kmt
 	var yan := MeshInstance3D.new(); yan.mesh = yan_st.commit(); add_child(yan)
 	var ymt := StandardMaterial3D.new(); ymt.roughness = 1.0; ymt.vertex_color_use_as_albedo = true; ymt.albedo_texture = load("res://doku/toprak.png"); ymt.uv1_triplanar = true; ymt.uv1_world_triplanar = true; ymt.uv1_scale = Vector3.ONE * 1.2; yan.material_override = ymt
+	if _perf_yuk: _yo += "%s %d  " % ["kum_yan_dere", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	var yol := StandardMaterial3D.new(); yol.roughness = 1.0; yol.albedo_texture = load("res://doku/toprak.png"); yol.uv1_triplanar = true; yol.uv1_world_triplanar = true; yol.uv1_scale = Vector3.ONE * 1.2
 	var tc := Color.html("#9b8a72"); yol.albedo_color = Color(tc.r * 1.2, tc.g * 1.1, tc.b)
 	var yst := SurfaceTool.new(); yst.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -210,27 +216,44 @@ func web_kaydi_ciz(ad: String):
 		if tip == "mezarlik2": model = "mezarlik"
 		if tip in ["lamba", "teras"]:
 			var bx: int = BOY.get(tip, 1)
+			var _t4 := Time.get_ticks_usec()
 			proc_bina(tip, Vector3(b["x"] + bx / 2.0 - YARI, 0, b["z"] + bx / 2.0 - YARI), int(b.get("rot", 0)))
+			if _perf_yuk: _yk["proc"] = int(_yk.get("proc", 0)) + Time.get_ticks_usec() - _t4
 			continue
-		if not FileAccess.file_exists("res://modeller/%s.glb" % model): continue
+		if not model_var(model): continue
 		var boy: int = BOY.get(tip, 1)
+		var _t0 := Time.get_ticks_usec()
 		bina_koy_dunya(model, Vector3(b["x"] + boy / 2.0 - YARI, 0, b["z"] + boy / 2.0 - YARI), int(b.get("rot", 0)), int(b["id"]))
+		var _t1 := Time.get_ticks_usec()
 		bina_gorunum(b)
+		if _perf_yuk: _yk["koy"] = int(_yk.get("koy", 0)) + _t1 - _t0; _yk["gor"] = int(_yk.get("gor", 0)) + Time.get_ticks_usec() - _t1
 		if b.get("insa") != null and int(b["insa"].get("hedef", 1)) == 1: continue
+		var _t2 := Time.get_ticks_usec()
 		if tip == "tarla": ekin_yenile(b)
+		if _perf_yuk: _yk["ekin"] = int(_yk.get("ekin", 0)) + Time.get_ticks_usec() - _t2
+		var _t3 := Time.get_ticks_usec()
 		if tip in HAYVAN_TUR: hayvan_koy(tip, Vector3(b["x"] + boy / 2.0 - YARI, 0, b["z"] + boy / 2.0 - YARI), HAYVAN_TUR[tip][1] + int(b.get("lv", 1)) - 1, int(b["id"]))
+		if _perf_yuk: _yk["hayvan"] = int(_yk.get("hayvan", 0)) + Time.get_ticks_usec() - _t3
 		if tip == "ev" and ilk_ev == null: ilk_ev = Vector3(b["x"] - YARI, 0, b["z"] - YARI)
 	yol_serit = serit; yol_kasaba = kasaba
+	if _perf_yuk: _yo += "%s %d  " % ["binalar", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	yol_ciz(serit, t, kasaba)
+	if _perf_yuk: _yo += "%s %d  " % ["yollar", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	hale_kur()
+	if _perf_yuk: _yo += "%s %d  " % ["hale", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	koylu_koy(serit, 0)
 	call_deferred("hazirla_hepsi"); call_deferred("kutuk_ciz"); call_deferred("isaret_ciz"); call_deferred("hasar_ciz"); call_deferred("mezar_ciz"); call_deferred("oto_topla"); call_deferred("cubuk_guncelle")
+	if _perf_yuk: _yo += "%s %d  " % ["koylu", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	tarlaci_koy(v["b"], 48)
+	if _perf_yuk: _yo += "%s %d  " % ["tarlaci", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	dag_kur(t)
+	if _perf_yuk: _yo += "%s %d  " % ["dag", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	web_orman(t)
 	if ilk_ev != null and hedef_arg == Vector3.ZERO: hedef = ilk_ev
+	if _perf_yuk: _yo += "orman %d" % (Time.get_ticks_msec() - _yt); print("YUKLEME ", _yo, " ", _yk)
 
 const M32 := 0xFFFFFFFF
+
 func hash32(n: int) -> float:
 	# web oyunundaki hash() ile birebir aynı (çatı rengi vb. aynı çıksın)
 	n = n & M32
@@ -2449,14 +2472,18 @@ func sahne_yukle(ad: String) -> Node3D:
 		if doc.append_from_file("res://modeller/%s.glb" % ad, st) != OK: return null
 		_onbellek[ad] = [doc, st]
 	var c = _onbellek[ad]
+	if _dis_ornek.has(ad): return (_dis_ornek[ad] as Node3D).duplicate()
 	var sh: Node3D = c[0].generate_scene(c[1])
 	# kullanıcının gönderdiği modeller kendi malzemeleriyle, bozmadan
-	if ad in DIS_MODEL: birlestir(sh); return sh
+	if ad in DIS_MODEL:
+		# birleştirilmiş ağ bir kez hazırlanır, sonraki hayvanlar onu paylaşır (yüklemede yüzlerce hayvan için tekrar birleştirmiyoruz; model aynı)
+		birlestir(sh); _dis_ornek[ad] = sh.duplicate(); return sh
 	if not ad in ["inek", "cam", "mese", "cali", "kaya"]: duz_golge(sh)
 	renk_uygula(sh)
 	return sh
 
 var _malz := {}
+var _dis_ornek := {}
 var _doku := {}
 func malz_yap(hx: String) -> StandardMaterial3D:
 	# web oyunundaki gibi: renge göre doku türü (sıva, taş, ahşap, kiremit…), üç yönlü (triplanar) doku
@@ -2794,7 +2821,7 @@ func insa_ac():
 		var bb: Dictionary = BINA_BILGI[tip]
 		if bb.get("gizli", false) or tip == "cami": continue
 		if tip == "kopru" and yol_kasaba: continue
-		if not tip in YOL_TIP and not tip in ["cit", "lamba", "teras"] and not FileAccess.file_exists("res://modeller/%s.glb" % tip): continue
+		if not tip in YOL_TIP and not tip in ["cit", "lamba", "teras"] and not model_var(tip): continue
 		liste.add_child(insa_kart(tip, bb))
 
 func insa_kart(tip: String, bb: Dictionary) -> Control:
@@ -3046,7 +3073,7 @@ func bina_ciz_tek(b: Dictionary):
 	var model := tip
 	if tip == "ev" and kasaba_mi(): model = "evsehir" if sehir_mi() else "evkasaba"
 	if tip == "mezarlik2": model = "mezarlik"
-	if not FileAccess.file_exists("res://modeller/%s.glb" % model): return
+	if not model_var(model): return
 	bina_koy_dunya(model, m, int(b.get("rot", 0)), int(b["id"])); bina_gorunum(b)
 	if b.get("insa") != null and int(b["insa"].get("hedef", 1)) == 1: return
 	if tip == "tarla": tarla_as.erase(int(b["id"])); ekin_yenile(b)
@@ -6310,6 +6337,8 @@ func gun_isigi():
 
 var _isik_say := 0.0
 var _perf := "--perf" in OS.get_cmdline_user_args()
+var _yk := {}
+var _perf_yuk := "--yukolc" in OS.get_cmdline_user_args()
 var _perf_t := {}
 var _perf_n := 0
 var lamba_yer := []
@@ -7583,3 +7612,8 @@ func uc_test():
 		if bug: bug.pressed.emit()
 		await _bekle(); print("UC ekim ", t.get("ekin") is Dictionary)
 	print("UC BITTI")
+# model dosyası var mı (sonuç önbellekte; yüklemede her bina için dosya sistemine sorulmasın)
+var _model_var := {}
+func model_var(ad: String) -> bool:
+	if not _model_var.has(ad): _model_var[ad] = FileAccess.file_exists("res://modeller/%s.glb" % ad)
+	return _model_var[ad]
