@@ -2160,7 +2160,7 @@ func insaat_adim(k: Dictionary, dt: float) -> void:
 		k.ust.rotation.x = 0.1 + max(0.0, -f) * 0.3; k.kR.rotation.x = -2.7 + (f + 1) * 0.9; k.kL.rotation.x = k.kR.rotation.x * 0.8
 func koylu_adim(dt: float):
 	insa_isci.clear()
-	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt); fen_adim(dt); nakliye_adim(dt)
+	sahne_adim(dt); gelen_adim(dt); yangin_adim(dt); cop_adim(dt); ozel_gorsel_adim(dt); cenaze_adim(dt); calgici_adim(); lokmaci_adim(); leylek_adim(dt); devril_adim(dt); ocakci_adim(dt); satici_adim(); sus_adim(dt); fen_adim(dt); nakliye_adim(dt); imar_adim(dt)
 	_kamp_kul = false
 	for k in koyluler:
 		if etkinlik_koylu(k, dt): continue
@@ -6717,3 +6717,60 @@ func nakliye_adim(dt: float):
 				a.gr.get_child(0).visible = true; n.faz = "don"; n.t = 0.0; a.hedef = kamyon_bas(a.poz)
 		elif fen_sur(a, dt, 1.3) or n.t > 70:
 			a.gr.queue_free(); nakliyeler.remove_at(i)
+# --- web imarAdim: kasabada imar alanlarında dönemin binası kendiliğinden yükselir (parası ve işçisi oyuncudan çıkmaz)
+const IMAR := {"imar_konut": ["Konut", "🏘️"], "imar_carsi": ["Çarşı", "🛍️"], "imar_sanayi": ["Sanayi", "🏭"]}
+var _imar_t := 0.0
+func imar_sec(tip: String) -> Array:
+	var lv := klv(); var buyuk := ilce_mi() or sehir_mi()
+	if tip == "imar_konut": return ["rezidans" if buyuk and lv >= int(BINA_BILGI["rezidans"].get("lv", 1)) and randf() < 0.5 else "site"]
+	if tip == "imar_carsi": return ["kahvehane"] if randf() < 0.35 else ["bakkal", "berber", "firin", "bakkal"]
+	return ["fabrika"] if lv >= int(BINA_BILGI["fabrika"].get("lv", 1)) and randf() < 0.45 else ["demirci", "keresteci", "mandira", "demirci"]
+func imar_talep(tip: String) -> float:
+	if tip == "imar_konut": return 1.0 if nufus_kapasite() <= nufus_say() * 1.05 else 0.35
+	if tip == "imar_sanayi": return 1.0 if int(tarim_durum()["issiz"]) > 0 else 0.4
+	return 0.5
+func yola_bak(b: Dictionary):
+	if not (ev_mi(b["tip"]) or b["tip"] in ["lojman", "muhtar"]): return
+	var sb: int = BOY.get(b["tip"], 1); var yon := [[0, 1], [1, 0], [0, -1], [-1, 0]]
+	var kapi_yolda := func(r: int) -> bool:
+		var dx: int = yon[r][0]; var dz: int = yon[r][1]
+		for k in sb:
+			var x: int = int(b["x"]) + sb if dx == 1 else (int(b["x"]) - 1 if dx == -1 else int(b["x"]) + k)
+			var z: int = int(b["z"]) + sb if dz == 1 else (int(b["z"]) - 1 if dz == -1 else int(b["z"]) + k)
+			var q = karo_bina.get(z * WN + x)
+			if q is Dictionary and q["tip"] in YOL_TIP: return true
+		return false
+	if kapi_yolda.call(int(b.get("rot", 0))): return
+	for r in 4:
+		if kapi_yolda.call(r): b["rot"] = r; return
+func imar_adim(dt: float):
+	if kayit_v.is_empty(): return
+	_imar_t += dt
+	if _imar_t < (2.0 if "--imartest" in OS.get_cmdline_user_args() else 20.0): return
+	_imar_t = 0.0
+	var l := []
+	for b in kayit_v["b"]:
+		if IMAR.has(b["tip"]) and b.get("insa") == null and simdi_ms() > float(b.get("imarT", 0) if b.get("imarT") != null else 0): l.append(b)
+	if l.is_empty(): return
+	if "--imargor" in OS.get_cmdline_user_args(): hedef = bina_merkez(l[0]); kamera_guncelle(); return
+	var b: Dictionary = l[randi() % l.size()]
+	if randf() > imar_talep(b["tip"]) * 0.6 and not "--imartest" in OS.get_cmdline_user_args(): return
+	var hd := imar_sec(b["tip"]); var alan: String = b["tip"]; var x0 := int(b["x"]); var z0 := int(b["z"])
+	karo_isle(b, false); bina_kaldir_dunya(b); kayit_v["b"].erase(b)
+	var yid := 1
+	for q in kayit_v["b"]: yid = max(yid, int(q["id"]) + 1)
+	var yeni := []
+	if hd.size() == 1: yeni.append({"id": yid, "tip": hd[0], "x": x0, "z": z0, "rot": int(b.get("rot", 0)), "lv": 1, "imar": alan, "insa": {"t": 0.0, "top": float(BINA_BILGI[hd[0]].get("sure", 5)), "hedef": 1}})
+	else:
+		for i in hd.size(): yeni.append({"id": yid + i, "tip": hd[i], "x": x0 + (i % 2), "z": z0 + (i >> 1), "rot": 0, "lv": 1, "imar": alan, "insa": {"t": 0.0, "top": float(BINA_BILGI[hd[i]].get("sure", 5)), "hedef": 1}})
+	for q in yeni: yola_bak(q); kayit_v["b"].append(q); karo_isle(q, true)
+	for q in yeni: bina_ciz_tek(q)
+	_say_k = []; toz_kaldir(Vector3(x0 + 1 - YARI, 0, z0 + 1 - YARI)); kayit_yaz_koy()
+	if "--imartest" in OS.get_cmdline_user_args(): print("IMAR ", alan, " -> ", hd); hedef = Vector3(x0 + 1 - YARI, 0, z0 + 1 - YARI); kamera_guncelle()
+	if simdi_ms() > float(kayit_v.get("imarGaz", 0) if kayit_v.get("imarGaz") != null else 0) + 10 * 60000:
+		kayit_v["imarGaz"] = simdi_ms()
+		var adlar := []
+		for t in hd:
+			var a: String = str(BINA_BILGI[t]["ad"]).to_lower()
+			if not a in adlar: adlar.append(a)
+		gazete("🏗️ %s %s alanında inşaat başladı: %s yükseliyor." % [IMAR[alan][1], IMAR[alan][0], str(BINA_BILGI[hd[0]]["ad"]) if hd.size() == 1 else ", ".join(adlar)])
