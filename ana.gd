@@ -4300,17 +4300,10 @@ func seviye_modal(lv: int, odul: int):
 		if int(BINA_BILGI[t].get("lv", 1)) == lv and not BINA_BILGI[t].get("gizli", false): acilan.append(BINA_BILGI[t]["ad"])
 	for e in VERI["ekin"]:
 		if int(VERI["ekin"][e].get("lv", 1)) == lv: acilan.append(urun_ad(e))
-	var p := PanelContainer.new(); p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(600, 0); p.grow_horizontal = Control.GROW_DIRECTION_BOTH; p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var st := kutu_stil(Color(1.0, 0.96, 0.86), 30); st.border_color = Color(0.85, 0.65, 0.25); st.set_border_width_all(6); st.content_margin_left = 30; st.content_margin_right = 30; st.content_margin_top = 24; st.content_margin_bottom = 24
-	p.add_theme_stylebox_override("panel", st); _kok_cl.add_child(p)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 14); p.add_child(v)
-	var b := etiket(v, "Seviye %d!" % lv, 54, Color(0.5, 0.33, 0.05)); b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var o := etiket(v, "Ödül: +%d altın" % odul, 30); o.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if acilan.size() > 0:
-		var a := etiket(v, "Yeni açılanlar: " + ", ".join(acilan), 28); a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var bt := Button.new(); bt.text = "Harika!"; bt.add_theme_font_size_override("font_size", 32); bt.custom_minimum_size = Vector2(0, 80)
-	var yb := kutu_stil(Color(0.36, 0.66, 0.26), 22); bt.add_theme_stylebox_override("normal", yb); bt.add_theme_stylebox_override("hover", yb); bt.add_theme_stylebox_override("pressed", yb)
-	bt.pressed.connect(func(): p.queue_free()); v.add_child(bt)
+	# web gibi: kararan arka plan, ⭐ ikonu, ortak pencere
+	var sat := ["Ödül: +%d altın" % odul]
+	if acilan.size() > 0: sat.append("Yeni açılanlar: " + ", ".join(acilan))
+	modal_ac("Seviye %d!" % lv, sat, [["Harika!", func(): pass]], "yildiz")
 # --- köy olayları + gazete: web OLAYLAR/olayAdim/gazete/gazeteAdim — en sık 15 dakikada bir, iki seçenekli kısa olay; sonuç hiçbir zaman ceza değil
 var _modal: Control
 func modal_ac(baslik: String, satirlar: Array, butonlar: Array, ikon := ""):
