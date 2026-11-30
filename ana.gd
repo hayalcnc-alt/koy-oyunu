@@ -3520,6 +3520,7 @@ func ekim_yap(b: Dictionary, tip: String, hepsi: bool):
 var _oto_say := 0
 func hazirla_hepsi():
 	for b in kayit_v.get("b", []): if b.get("insa") == null: bina_hazirla(b)
+var _ot_tur := {}
 func oto_topla():
 	var n_top := 0
 	for b in (kayit_v.get("b", []) if kayit_v.get("otoTopla") != false else []):
@@ -3530,14 +3531,24 @@ func oto_topla():
 		if VERI["ekin"].has(tip) and int(VERI["ekin"][tip].get("lv", 1)) <= klv(): ek(b, tip)
 		ekin_yenile(b)
 	if kayit_v.get("otoTopla") != false:
+		# bina türünün toplama çeşidi önbellekte (2.900 binalı köyde her binada beş sözlük araması ~7 ms tutuyordu); sıra ve kural aynı
+		if _ot_tur.is_empty():
+			for t in BINA_BILGI.keys() + VERI["hayvan"].keys() + VERI["tarif"].keys() + VERI.get("agac", {}).keys() + VERI.get("topla", {}).keys() + ["ev"]:
+				_ot_tur[t] = 1 if VERI["hayvan"].has(t) else (2 if VERI["tarif"].has(t) else (3 if VERI.get("agac", {}).has(t) else (4 if VERI.get("topla", {}).has(t) else (5 if t == "ev" else 0))))
+		var ts := simdi_ms()
 		for b in kayit_v["b"]:
-			if b.get("insa") != null or b.get("otoKapali", false) == true or b["tip"] == "tarla": continue
-			var t: String = b["tip"]
-			if VERI["hayvan"].has(t) and b.get("hayvan") is Array: n_top += hayvan_topla_s(b)
-			elif VERI["tarif"].has(t) and b.get("kuyruk") is Array: n_top += uretim_topla_s(b)
-			elif VERI.get("agac", {}).has(t) and b.get("meyve") != null: n_top += agac_topla_s(b)
-			elif VERI.get("topla", {}).has(t): n_top += kovan_topla_s(b)
-			elif t == "ev": n_top += tarh_topla(b)
+			var tur: int = _ot_tur.get(b["tip"], 0)
+			if tur == 0 or b.get("insa") != null or b.get("otoKapali", false) == true: continue
+			if tur == 1:
+				if b.get("hayvan") is Array: n_top += hayvan_topla_s(b)
+			elif tur == 2:
+				if b.get("kuyruk") is Array: n_top += uretim_topla_s(b)
+			elif tur == 3:
+				if b.get("meyve") != null and ts >= float(b["meyve"]): n_top += agac_topla_s(b)
+			elif tur == 4: n_top += kovan_topla_s(b)
+			else:
+				var th = b.get("tarh")
+				if not th is Dictionary or ts - float(th["son"]) >= TARH_SURE * 1000.0: n_top += tarh_topla(b)
 	if n_top > 0: ust_guncelle(); kayit_yaz_koy()
 	if _oto_uretim_sonra: return  # üretim ve dükkân saati bir sonraki karede (_tik_asama 4)
 	hesapla(); oto_uretim(); _oto_dukkan()
@@ -3745,37 +3756,47 @@ func emekli_say(yer: int) -> int:
 var _kuyu_imza := -1
 var _kuyu_yakin := {}
 var _hesap_k := []
+var _ev_kb := {}
 func hesapla(cevrimdisi := false) -> Dictionary:
 	# aynı karede ikinci kez çağrılırsa (pasif + oto_topla) yeniden hesaplama
 	var hk := [Engine.get_process_frames(), kayit_v["b"].size(), cevrimdisi]
 	if not cevrimdisi and hk == _hesap_k and not sonuc.is_empty(): return sonuc
 	_hesap_k = hk
 	durum.clear()
-	var tam: Array = kayit_v["b"].filter(func(b): return b.get("insa") == null)
-	var kuyular := tam.filter(func(b): return b["tip"] == "kuyu")
+	# tek geçişte kuyular, evler ve kale; evin kuyu bonusu kuyular/ev yeri değişmedikçe önbellekten (büyük köyde ~6 ms → ~1 ms; formül aynı)
+	var kuyular := []; var evler := []; var kale := 0
+	for b in kayit_v["b"]:
+		if b.get("insa") != null: continue
+		var bt: String = b["tip"]
+		if bt == "kuyu": kuyular.append(b)
+		elif bt == "kale": kale += 1
+		elif ev_mi(bt): evler.append(b)
 	# kuyuya en çok 2 kare uzaklıktaki karolar (bina_mesafe <= 2 ile aynı); kuyular değişmedikçe önbellekten
 	var kimza := kuyular.size(); for q in kuyular: kimza = kimza * 31 + int(q["x"]) * 7 + int(q["z"])
 	if kimza != _kuyu_imza:
-		_kuyu_imza = kimza; _kuyu_yakin = {}
+		_kuyu_imza = kimza; _kuyu_yakin = {}; _ev_kb = {}
 		for q in kuyular:
 			for dx in range(-2, 3):
 				for dz in range(-2, 3):
 					var xx := int(q["x"]) + dx; var zz := int(q["z"]) + dz
 					if xx >= 0 and zz >= 0 and xx < WN and zz < WN: _kuyu_yakin[zz * WN + xx] = true
 	var kuyu_yakin: Dictionary = _kuyu_yakin
-	var yer := 0
-	for b in tam:
-		if ev_mi(b["tip"]):
-			var kb := 0
-			if b["tip"] != "cadir":
-				var sb := bina_boy(b["tip"])
+	var yer := 20 * kale
+	for b in evler:
+		var bt: String = b["tip"]; var bx := int(b["x"]); var bz := int(b["z"])
+		var kb := 0
+		if bt != "cadir":
+			var ak := (bz * WN + bx) * 8 + bina_boy(bt)
+			if _ev_kb.has(ak): kb = _ev_kb[ak]
+			else:
+				var sb := bina_boy(bt)
 				for dx in sb:
 					for dz in sb:
-						if kuyu_yakin.has((int(b["z"]) + dz) * WN + int(b["x"]) + dx): kb = 2
-			var lv := int(b.get("lv", 1))
-			var y := 2 if b["tip"] == "cadir" else (4 + 2 * lv if b["tip"] == "apartman" else (20 * lv if b["tip"] == "site" else (60 * lv if b["tip"] == "rezidans" else 3 * lv + kb)))
-			durum[int(b["id"])] = {"yer": y, "kuyu": kb}; yer += y
-		if b["tip"] == "kale": yer += 20
+						if kuyu_yakin.has((bz + dz) * WN + bx + dx): kb = 2
+				_ev_kb[ak] = kb
+		var lv := int(b.get("lv", 1))
+		var y := 2 if bt == "cadir" else (4 + 2 * lv if bt == "apartman" else (20 * lv if bt == "site" else (60 * lv if bt == "rezidans" else 3 * lv + kb)))
+		durum[int(b["id"])] = {"yer": y, "kuyu": kb}; yer += y
 	var hiz := {"odun": 0.0, "tas": 0.0}
 	var ev_yer := yer; var nf := int(floor(nufus_say() * 0.45))
 	var kayip := int(kayit_v.get("kayip", 0) if kayit_v.get("kayip") != null else 0)
@@ -6682,6 +6703,7 @@ func _process_devam2(dt: float):
 	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
 	if kare == 12 and OS.get_cmdline_user_args().has("--hesap"):
 		var r := hesapla(); print("HESAP yer ", r["yer"], " evYer ", r["evYer"], " isciKul ", r["isciKul"], " hiz ", r["hiz"])
+		var dk := durum.keys(); dk.sort(); print("DURUM ", str(dk.map(func(i): return [i, durum[i]])).md5_text(), " ", dk.size())
 	if kare == 12 and OS.get_cmdline_user_args().has("--ambar"):
 		if OS.get_cmdline_user_args().has("--sat"):
 			var once := float(kayit_v["res"]["altin"]); ambar_sat("un", -1); print("SAT altin ", once, " -> ", kayit_v["res"]["altin"], " un ", kayit_v["env"].get("un"))
