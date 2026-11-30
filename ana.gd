@@ -2370,7 +2370,7 @@ func mevsim_adim():
 		kayit_v["sonMevsim"] = m["i"]
 	var hv = hava()
 	if hv != kayit_v.get("sonHava"):
-		if hv == "kuraklik": bildir("Kuraklık! Bugün yağmur yok, toprak susuz." + (" Neyse ki köyün kuyusu var." if kuyu_var() else " Kuyu kurmazsan tarlalar yavaş büyür."))
+		if hv == "kuraklik": bildir("☀️🔥 Kuraklık! Bugün yağmur yok, toprak susuz." + (" Neyse ki köyün kuyusu var." if kuyu_var() else " Kuyu kurmazsan tarlalar yavaş büyür."))
 		kayit_v["sonHava"] = hv
 	var gece := gece_oran()
 	if cim_mt:
@@ -3317,7 +3317,7 @@ func ciftlik_eylem(b: Dictionary):
 	if b.get("insa") == null: topla_eylem(b); bina_bilgi(b)
 	if b.get("hasar", false) == true and b.get("insa") == null:
 		etiket(eylem_kutu, "Çatı akıyor: içinde yarı yarıya insan kalabiliyor.", 24, Color(0.6, 0.3, 0.05))
-		eylem_dugme("İmeceye çağır · 12 odun", func(): imece_cagir(b))
+		eylem_dugme("🔨 İmeceye çağır · 12 odun", func(): imece_cagir(b))
 	if yangin_bina() == b:
 		etiket(eylem_kutu, "Bina yanıyor! Üretim durdu.", 26, Color(0.75, 0.15, 0.05))
 		if itfaiye_var(): etiket(eylem_kutu, "İtfaiye yolda…", 24)
@@ -3658,7 +3658,7 @@ func kayip_hayvan_adim():
 			if not h.has("sahneP"): h.d.visible = false
 		else:
 			e.erase("kayip"); h.d.visible = true; h.d.position = h.m + Vector3(0, 0.04, 0.4)
-			gazete("Kaçan inek kendi kendine ahıra döndü, köylüler sevindi."); kayit_yaz_koy()
+			gazete("🐄 Kaçan inek kendi kendine ahıra döndü, köylüler sevindi."); kayit_yaz_koy()
 func kayip_mi(h: Dictionary) -> bool: return float(h.get("kayip", 0) if h.get("kayip") != null else 0) > simdi_ms()
 func besle(b: Dictionary):
 	var H: Dictionary = VERI["hayvan"][b["tip"]]; var env: Dictionary = kayit_v.get("env", {}); var nb := 0
@@ -4012,32 +4012,32 @@ func memnuniyet() -> Dictionary:
 		if not bina_var(t): return
 		var o := hizmet_oran(t) if YETER_KAP.has(t) else 1.0
 		l.append([round(puan * o * 10) / 10.0, metin + ((" (yetmiyor: %d tane)" % sayi_tam(t)) if o < 0.95 else "")])
-	ekle.call(bina_var("cami"), 10, "Cami"); hizmet.call("kahvehane", 8, "Kahvehane"); hizmet.call("park", 6, "Çocuk parkı"); hizmet.call("okul", 8, "Okul")
-	hizmet.call("hamam", 6, "Hamam"); ekle.call(bina_var("sifa"), 6, "Şifa evi"); hizmet.call("saglik", 10, "Sağlık ocağı"); hizmet.call("lise", 6, "Lise"); ekle.call(bina_var("belediye"), 6, "Belediye"); hizmet.call("hastane", 8, "Devlet hastanesi"); hizmet.call("universite", 6, "Üniversite"); hizmet.call("stadyum", 8, "Stadyum")
-	ekle.call(bina_var("bakkal"), 4, "Bakkal"); ekle.call(bina_var("berber"), 3, "Berber"); ekle.call(bina_var("mezarlik"), 3, "Mezarlık")
-	var lamba := sayi_tam("lamba"); ekle.call(lamba > 0, min(8, lamba * 2), "Sokak lambası (%d)" % lamba)
-	ekle.call(sayi_tam("yol") + sayi_tam("asfalt") >= 4, 5, "Yollar"); ekle.call(sayi_tam("asfalt") >= 6, 6, "Asfalt yollar")
-	var bah := sayi_tam("bahce"); ekle.call(bah > 0, min(6, bah * 2), "Ev bahçeleri (%d)" % bah)
-	ekle.call(bayram() != "", 10, "Bayram havası"); ekle.call(float(kayit_v.get("olayMutlu", 0) if kayit_v.get("olayMutlu") != null else 0) > simdi_ms(), 6, "Köyde güzel bir olay konuşuluyor")
-	ekle.call(kayit_v.get("yangin") is Dictionary, -12, "Köyde yangın var"); hizmet.call("itfaiye", 5, "İtfaiye"); hizmet.call("karakol", 6, "Polis karakolu")
-	var td := tarim_durum(); ekle.call(int(td["issiz"]) > 0, -min(12, int(ceil(int(td["issiz"]) / 2.0))), "Makine yüzünden işsiz kalanlar (%d)" % int(td["issiz"])); ekle.call(td["koop"], 5, "Köy kooperatifi")
+	ekle.call(bina_var("cami"), 10, "🕌 Cami"); hizmet.call("kahvehane", 8, "☕ Kahvehane"); hizmet.call("park", 6, "🛝 Çocuk parkı"); hizmet.call("okul", 8, "🏫 Okul")
+	hizmet.call("hamam", 6, "🛁 Hamam"); ekle.call(bina_var("sifa"), 6, "🌿 Şifa evi"); hizmet.call("saglik", 10, "🏥 Sağlık ocağı"); hizmet.call("lise", 6, "🎓 Lise"); ekle.call(bina_var("belediye"), 6, "🏛️ Belediye"); hizmet.call("hastane", 8, "🏥 Devlet hastanesi"); hizmet.call("universite", 6, "🎓 Üniversite"); hizmet.call("stadyum", 8, "🏟️ Stadyum")
+	ekle.call(bina_var("bakkal"), 4, "🧺 Bakkal"); ekle.call(bina_var("berber"), 3, "💈 Berber"); ekle.call(bina_var("mezarlik"), 3, "🪦 Mezarlık")
+	var lamba := sayi_tam("lamba"); ekle.call(lamba > 0, min(8, lamba * 2), "💡 Sokak lambası (%d)" % lamba)
+	ekle.call(sayi_tam("yol") + sayi_tam("asfalt") >= 4, 5, "🛤️ Yollar"); ekle.call(sayi_tam("asfalt") >= 6, 6, "🛣️ Asfalt yollar")
+	var bah := sayi_tam("bahce"); ekle.call(bah > 0, min(6, bah * 2), "🍅 Ev bahçeleri (%d)" % bah)
+	ekle.call(bayram() != "", 10, "🎉 Bayram havası"); ekle.call(float(kayit_v.get("olayMutlu", 0) if kayit_v.get("olayMutlu") != null else 0) > simdi_ms(), 6, "😄 Köyde güzel bir olay konuşuluyor")
+	ekle.call(kayit_v.get("yangin") is Dictionary, -12, "🔥 Köyde yangın var"); hizmet.call("itfaiye", 5, "🚒 İtfaiye"); hizmet.call("karakol", 6, "🚓 Polis karakolu")
+	var td := tarim_durum(); ekle.call(int(td["issiz"]) > 0, -min(12, int(ceil(int(td["issiz"]) / 2.0))), "🚜 Makine yüzünden işsiz kalanlar (%d)" % int(td["issiz"])); ekle.call(td["koop"], 5, "🤝 Köy kooperatifi")
 	if kasaba_mi():
 		for q in [["okul", "Okullar"], ["saglik", "Sağlık ocakları"]]: ekle.call(hizmet_oran(q[0]) < 0.3, -8, "%s yetmiyor, sıra bekleniyor" % q[1])
-		var sd := sanayi_denge(); ekle.call(int(sd["kir"]) > 3, -min(10, int(sd["kir"])), "Fabrika dumanı (park ve meyve bahçesi iyi gelir)"); ekle.call(int(sd["sanayi"]) > 0 and int(td["issiz"]) == 0, 4, "Fabrikalarda iş var")
+		var sd := sanayi_denge(); ekle.call(int(sd["kir"]) > 3, -min(10, int(sd["kir"])), "🏭 Fabrika dumanı (park ve meyve bahçesi iyi gelir)"); ekle.call(int(sd["sanayi"]) > 0 and int(td["issiz"]) == 0, 4, "🏭 Fabrikalarda iş var")
 	var vk := vergi_kademe()
-	if bina_var("belediye") and kayit_v.get("vergi", "orta") != "orta" and kayit_v.get("vergi") != null: ekle.call(true, vk["m"], "Vergiler düşük" if int(vk["m"]) > 0 else "Vergiler yüksek")
-	ekle.call(int(sonuc.get("yer", 0)) > 0 and koyluler.size() > int(sonuc.get("yer", 0)) * 1.4, -10, "Evler kalabalık")
-	ekle.call(float(mevsim()["kis"]) > 0.5 and not bina_var("hamam"), -5, "Kış soğuğu (hamam iyi gelir)")
-	ekle.call(copler.size() > 2, -min(15, copler.size() * 2), "Yerlerde çöp (%d)" % copler.size())
-	ekle.call(kayit_v.get("cenaze") is Dictionary and int(kayit_v["cenaze"]["gun"]) == gun_no(), -8, "Köyde yas var")
-	ekle.call(hava() == "kuraklik" and not bina_var("kuyu"), -6, "Kuraklık (kuyu yok)"); ekle.call(hava() == "firtina", -3, "Fırtına")
-	var eksik := [["cami", 10, "Cami"], ["kahvehane", 8, "Kahvehane"], ["okul", 8, "Okul"], ["park", 6, "Çocuk parkı"], ["hamam", 6, "Hamam"], ["sifa", 6, "Şifa evi"], ["bakkal", 4, "Bakkal"], ["berber", 3, "Berber"], ["lamba", 2, "Sokak lambası"]].filter(func(e): return not bina_var(e[0]))
+	if bina_var("belediye") and kayit_v.get("vergi", "orta") != "orta" and kayit_v.get("vergi") != null: ekle.call(true, vk["m"], "🏦 Vergiler düşük" if int(vk["m"]) > 0 else "🏦 Vergiler yüksek")
+	ekle.call(int(sonuc.get("yer", 0)) > 0 and koyluler.size() > int(sonuc.get("yer", 0)) * 1.4, -10, "🏚️ Evler kalabalık")
+	ekle.call(float(mevsim()["kis"]) > 0.5 and not bina_var("hamam"), -5, "🥶 Kış soğuğu (hamam iyi gelir)")
+	ekle.call(copler.size() > 2, -min(15, copler.size() * 2), "🗑️ Yerlerde çöp (%d)" % copler.size())
+	ekle.call(kayit_v.get("cenaze") is Dictionary and int(kayit_v["cenaze"]["gun"]) == gun_no(), -8, "🕊️ Köyde yas var")
+	ekle.call(hava() == "kuraklik" and not bina_var("kuyu"), -6, "☀️ Kuraklık (kuyu yok)"); ekle.call(hava() == "firtina", -3, "🌪️ Fırtına")
+	var eksik := [["cami", 10, "🕌 Cami"], ["kahvehane", 8, "☕ Kahvehane"], ["okul", 8, "🏫 Okul"], ["park", 6, "🛝 Çocuk parkı"], ["hamam", 6, "🛁 Hamam"], ["sifa", 6, "🌿 Şifa evi"], ["bakkal", 4, "🧺 Bakkal"], ["berber", 3, "💈 Berber"], ["lamba", 2, "💡 Sokak lambası"]].filter(func(e): return not bina_var(e[0]))
 	if kasaba_mi():
-		var koyca := ["Cami", "Şifa evi", "Bakkal", "Berber", "Mezarlık", "Sokak lambası", "Yollar", "Asfalt yollar", "Ev bahçeleri"]
+		var koyca := ["🕌 Cami", "🌿 Şifa evi", "🧺 Bakkal", "💈 Berber", "🪦 Mezarlık", "💡 Sokak lambası", "🛤️ Yollar", "🛣️ Asfalt yollar", "🍅 Ev bahçeleri"]
 		for x in l:
 			if x[0] > 0 and koyca.any(func(e): return str(x[1]).begins_with(e)): x[0] = x[0] / 2.0
 		var bek: int = min(30, max(0, int(round(10 * log(max(1.0, nufus_say() / 1500.0)) / log(10.0)))))
-		ekle.call(bek > 0, -bek, "Kalabalık büyüdükçe beklenti artıyor")
+		ekle.call(bek > 0, -bek, "🏙️ Kalabalık büyüdükçe beklenti artıyor")
 	var top := 0.0
 	for x in l: top += float(x[0])
 	var puan: float = clamp(40 + top, 0, 100)
@@ -4094,9 +4094,9 @@ func koylu_kazanc(a: float):
 		elif esnaf and x.get("binek") == "motor" and p >= 320 * ind and benzin and sayi_tam("asfalt") >= 4 and kp_say(func(q): return q.get("oto")) < 8:
 			x.erase("binek"); x["oto"] = true; x["para"] = p - 320 * ind; bildir("Bir esnaf motorunu sattı, araba aldı!")
 		elif ciftlik and not x.get("at") and x.get("binek") == null and not x.get("oto") and not aile_at_var(i) and p >= KOYLU_AT_FIYAT and kp_say(func(q): return q.get("at")) < 10:
-			x["at"] = true; x["para"] = p - KOYLU_AT_FIYAT; bildir("Bir köylü biriktirdiği parayla kendine at aldı!")
+			x["at"] = true; x["para"] = p - KOYLU_AT_FIYAT; bildir("🐎 Bir köylü biriktirdiği parayla kendine at aldı!")
 		elif x.get("traktor") and not x.get("bicer") and p >= KOYLU_BICER_FIYAT and bayi and benzin and tarla_n >= 4 and kp_say(func(q): return q.get("bicer")) < min(2, tarla_n / 8):
-			x["bicer"] = true; x["para"] = p - KOYLU_BICER_FIYAT; bildir("Bir çiftçi biçerdöver aldı! Olgun tarlaları biçecek."); gazete("Köye ilk biçerdöver geldi.")
+			x["bicer"] = true; x["para"] = p - KOYLU_BICER_FIYAT; bildir("Bir çiftçi biçerdöver aldı! Olgun tarlaları biçecek."); gazete("🌾 Köye ilk biçerdöver geldi.")
 		elif x.get("araba") and not x.get("traktor") and aile_alet(i) >= 2 and p >= KOYLU_TRAKTOR_FIYAT and bayi and benzin and kp_say(func(q): return q.get("traktor")) < min(5, tarla_n / 4):
 			x["traktor"] = true; x["at"] = false; x["araba"] = false; x["para"] = p - KOYLU_TRAKTOR_FIYAT + 40; bildir("Bir çiftçi at arabasını sattı, traktör aldı!"); gazete("Köyde bir aile traktör sahibi oldu.")
 	aile_araba_al(ciftlik)
@@ -4232,7 +4232,7 @@ func secim_adim():
 	l.sort_custom(func(x, y): return yas(x) > yas(y))
 	var ad: Dictionary = l[0]; var yeni: bool = not mh is Dictionary or mh.get("id") != ad["id"]
 	kayit_v["muhtar"] = {"id": ad["id"], "ad": ad["ad"], "vaat": mh.get("vaat", "") if mh is Dictionary else "", "bitis": g0 + 30}
-	if yeni: gazete("Köyün büyükleri toplandı, %s muhtar oldu." % ad["ad"])
+	if yeni: gazete("🏛️ Köyün büyükleri toplandı, %s muhtar oldu." % ad["ad"])
 	kayit_yaz_koy()
 func nufus_ozet() -> Array:
 	var l: Array = kayit_v.get("nufus", []); var say := {"bebek": 0, "cocuk": 0, "yetiskin": 0, "yasli": 0}
@@ -4290,7 +4290,7 @@ func bina_bilgi(b: Dictionary):
 		yaz.call("Vefat eden ya da askerdeki köylü sayısı: %d" % kk)
 		if kk > 0: eylem_dugme("Yeni köylü al (150 altın)", func():
 			if float(kayit_v["res"]["altin"]) < 150: bildir("Köylü almak için 150 altın lazım"); return
-			kayit_v["res"]["altin"] = float(kayit_v["res"]["altin"]) - 150; kayit_v["kayip"] = int(kayit_v["kayip"]) - 1; hesapla(); ust_guncelle(); kayit_yaz_koy(); bildir("Köye yeni bir köylü katıldı!"); bina_goster(b))
+			kayit_v["res"]["altin"] = float(kayit_v["res"]["altin"]) - 150; kayit_v["kayip"] = int(kayit_v["kayip"]) - 1; hesapla(); ust_guncelle(); kayit_yaz_koy(); bildir("👤 Köye yeni bir köylü katıldı!"); bina_goster(b))
 	if t == "muhasebe":
 		var v := vergi_geliri() * 1.2; var tu := turist_geliri() * 1.2; var en := enerji_geliri() * 1.2
 		var soz: String = ["Hesap kitap tamam, içiniz rahat olsun.", "Vergiyi zamanında yatırdık, cezaya girmedik.", "Bu ay kâr güzel, devam böyle.", "Fiş kesmeyen esnafa uyarı yaptık.", "Beyannameler hazır, imzaya bekliyorum."][gun_no() % 5]
@@ -4655,73 +4655,73 @@ func olay_yap(id: String) -> Variant:
 			var a = rast_kisi(kad); if a == null: return null
 			var b = rast_kisi(func(k): return k["id"] != a["id"]); if b == null: return null
 			return {"b": "Tavuk kavgası", "m": "%s Hanım'ın tavukları yine %s bahçesine girmiş, maydanozları dibinden yemiş! %s kapıya dikilmiş, söyleniyor." % [a["ad"], ilgi(b["ad"]), b["ad"]],
-				"s": [["Arayı bul, çay demlet", "İki komşu bir demlik çayla barıştı. Tavuklar da affedildi.", {"mutlu": 20, "xp": 3}], ["Araya çit çektir", "Çit çekildi; tavuklar şimdi çitin üstünden bakıp gıdaklıyor.", {"xp": 5, "env": {"yumurta": 2}}]]}
+				"s": [["🤝 Arayı bul, çay demlet", "İki komşu bir demlik çayla barıştı. Tavuklar da affedildi.", {"mutlu": 20, "xp": 3}], ["🪵 Araya çit çektir", "Çit çekildi; tavuklar şimdi çitin üstünden bakıp gıdaklıyor.", {"xp": 5, "env": {"yumurta": 2}}]]}
 		"inek":
 			return {"b": "Sarıkız kaçtı!", "m": "Ahırın kapısı açık kalmış, Sarıkız dağa doğru gidiyor! Biri peşine düşmezse geri gelmeyebilir.",
-				"s": [["Çocuklarla birlikte yakalayın", "Yarım saatlik kovalamacadan sonra Sarıkız yakalandı. Çocuklar bunu yıllarca anlatacak!", {"mutlu": 25, "xp": 4}], ["Bir kova yemle çağır", "Sarıkız yemi görünce kendi kendine ahıra döndü. Akıllı hayvan!", {"env": {"sut": 2}, "xp": 3}]]}
+				"s": [["🏃 Çocuklarla birlikte yakalayın", "Yarım saatlik kovalamacadan sonra Sarıkız yakalandı. Çocuklar bunu yıllarca anlatacak!", {"mutlu": 25, "xp": 4}], ["🌾 Bir kova yemle çağır", "Sarıkız yemi görünce kendi kendine ahıra döndü. Akıllı hayvan!", {"env": {"sut": 2}, "xp": 3}]]}
 		"kizisteme":
 			var d = rast_kisi(func(k): return k["cins"] == "e" and k.get("es") == null and yas(k) < 35)
 			var g = rast_kisi(func(k): return k["cins"] == "k" and k.get("es") == null and yas(k) < 33)
 			if d == null or g == null: return null
 			return {"b": "Kız isteme", "m": "%s ailesiyle %s istemeye gitti. Gelin adayı kahveleri getirdi… %s kahvesinden tuz kokusu geliyor." % [d["ad"], belirtme(g["ad"]), ilgi(d["ad"])],
-				"s": [["Hiç bozmadan iç", "%s tuzlu kahveyi tek dikişte içti, gözünü bile kırpmadı. \"Bu çocuk sabırlıymış\" dendi, kız verildi! Düğün hazırlıkları başladı." % d["ad"], {"mutlu": 30, "xp": 6, "dugun": [d["id"], g["id"]]}], ["Gülüp \"bir şeker alayım\" de", "Herkes kahkahaya boğuldu, buzlar eridi. %s babası \"Esprili damat iyidir\" dedi." % ilgi(g["ad"]), {"mutlu": 30, "altin": 15}]]}
+				"s": [["😬 Hiç bozmadan iç", "%s tuzlu kahveyi tek dikişte içti, gözünü bile kırpmadı. \"Bu çocuk sabırlıymış\" dendi, kız verildi! Düğün hazırlıkları başladı." % d["ad"], {"mutlu": 30, "xp": 6, "dugun": [d["id"], g["id"]]}], ["Gülüp \"bir şeker alayım\" de", "Herkes kahkahaya boğuldu, buzlar eridi. %s babası \"Esprili damat iyidir\" dedi." % ilgi(g["ad"]), {"mutlu": 30, "altin": 15}]]}
 		"gurbetci":
 			var a = rast_kisi()
 			return {"b": "Almancı geldi!", "m": "%s Almanya'daki amcası yaz tatiline geldi: Mercedes'in bagajı hediye dolu, köy meydanında kalabalık var." % (ilgi(a["ad"]) if a != null else "Köyün"),
-				"s": [["Hediyeleri köyde dağıtsın", "Çocuklara çikolata, kadınlara kahve makinesi, kahveye televizyon! \"Bizim orada böyle değil\" sohbeti üç gün sürdü.", {"mutlu": 30, "xp": 5}], ["Camiye bağış yapsın", "Amca camiye halı aldırdı, köye de bir miktar para bıraktı.", {"altin": 40, "xp": 4}]]}
+				"s": [["🎁 Hediyeleri köyde dağıtsın", "Çocuklara çikolata, kadınlara kahve makinesi, kahveye televizyon! \"Bizim orada böyle değil\" sohbeti üç gün sürdü.", {"mutlu": 30, "xp": 5}], ["🕌 Camiye bağış yapsın", "Amca camiye halı aldırdı, köye de bir miktar para bıraktı.", {"altin": 40, "xp": 4}]]}
 		"imece":
 			var a = rast_kisi(erk)
 			return {"b": "İmece", "m": "%s evinin çatısı akıyor, iskele kuruldu. Köylüler \"Ne duruyoruz, imeceye!\" dedi." % (ilgi(a["ad"]) if a != null else "Bir köylünün"),
-				"s": [["Bütün köy toplansın", "Sabah başlandı, öğlene çatı bitti, akşama da kazanlar kuruldu. Ortaya pilav, ayran, helva!", {"mutlu": 30, "xp": 6}], ["Ambardan kereste ver", "Ustalar keresteyle işi çabuk bitirdi, ev sahibi teşekkür için ambara ürün getirdi.", {"env": {"bugday": 4}, "xp": 4}]]}
+				"s": [["🔨 Bütün köy toplansın", "Sabah başlandı, öğlene çatı bitti, akşama da kazanlar kuruldu. Ortaya pilav, ayran, helva!", {"mutlu": 30, "xp": 6}], ["🪵 Ambardan kereste ver", "Ustalar keresteyle işi çabuk bitirdi, ev sahibi teşekkür için ambara ürün getirdi.", {"env": {"bugday": 4}, "xp": 4}]]}
 		"kahvetv":
 			return {"b": "Kahvede maç", "m": "Kahvehanede akşam maç var ama televizyon karlı gösteriyor. Antenin başına kim çıkacak?",
-				"s": [["Gençleri çatıya gönder", "\"Tamam! Biraz sola… Tamam tamam!\" Son dakikada görüntü geldi, gol de o an oldu!", {"mutlu": 25, "xp": 3}], ["Radyodan dinleyin", "Herkes radyonun başında toplandı, spiker anlattıkça kahve inledi. Eski günler gibi.", {"mutlu": 20, "altin": 8}]]}
+				"s": [["📡 Gençleri çatıya gönder", "\"Tamam! Biraz sola… Tamam tamam!\" Son dakikada görüntü geldi, gol de o an oldu!", {"mutlu": 25, "xp": 3}], ["📻 Radyodan dinleyin", "Herkes radyonun başında toplandı, spiker anlattıkça kahve inledi. Eski günler gibi.", {"mutlu": 20, "altin": 8}]]}
 		"yagmur":
 			return {"b": "Yağmur duası", "m": "Uzun zamandır yağmur yok, tarlalar susadı. Yaşlılar \"yağmur duasına çıkalım\" diyor.",
-				"s": [["Bütün köy tepeye çıksın", "Dua edildi, kazanlarda yemek pişti. Akşamüstü bulutlar toplandı, ertesi gün bereketli bir yağmur yağdı!", {"env": {"bugday": 4}, "mutlu": 20, "xp": 4}], ["Kuyulardan su taşıyın", "Köylüler kova kova su taşıdı. Yorgun ama mutlu bir gün oldu.", {"xp": 5, "altin": 6}]]}
+				"s": [["🤲 Bütün köy tepeye çıksın", "Dua edildi, kazanlarda yemek pişti. Akşamüstü bulutlar toplandı, ertesi gün bereketli bir yağmur yağdı!", {"env": {"bugday": 4}, "mutlu": 20, "xp": 4}], ["💧 Kuyulardan su taşıyın", "🪣 Köylüler kova kova su taşıdı. Yorgun ama mutlu bir gün oldu.", {"xp": 5, "altin": 6}]]}
 		"akraba":
 			var a = rast_kisi()
 			return {"b": "Göçebe akrabalar", "m": "Yayladan inen bir kervan köyün kenarında durdu: %s uzak akrabaları! Develer çöktü, çadırlar kuruluyor." % (ilgi(a["ad"]) if a != null else "ailenin"),
-				"s": [["Kazan kurup ağırla", "Bütün gece ateş başında eski hikâyeler anlatıldı. Akrabalar \"boş ev olursa biz de kalırız\" dedi.", {"mutlu": 30, "xp": 5}], ["Yayla peyniri al", "Akrabalar tulum peyniri ve yün bıraktı, karşılığında bir çuval un aldılar.", {"env": {"yun": 3}, "altin": 10}]]}
+				"s": [["🍲 Kazan kurup ağırla", "Bütün gece ateş başında eski hikâyeler anlatıldı. Akrabalar \"boş ev olursa biz de kalırız\" dedi.", {"mutlu": 30, "xp": 5}], ["🧀 Yayla peyniri al", "Akrabalar tulum peyniri ve yün bıraktı, karşılığında bir çuval un aldılar.", {"env": {"yun": 3}, "altin": 10}]]}
 		"telefon":
 			return {"b": "Köyün ilk telefonu", "m": "Muhtarlığa köyün ilk telefonu bağlandı! Daha ilk gün çaldı: \"Alo, Almanya'dan arıyoruz!\" Bütün köy muhtarlığın önüne toplandı.",
-				"s": [["Herkes sırayla konuşsun", "Herkes gurbetteki akrabasıyla üç dakika konuştu, nineler telefona bağırarak \"duyuyor musun oğlum?\" dedi.", {"mutlu": 40, "xp": 10}], ["Muhtar deftere yazsın", "Muhtar \"telefon defteri\" tuttu; arayanın adı, saati, konuşulan dakika… Düzen sağlandı!", {"altin": 30, "xp": 8}]]}
+				"s": [["📞 Herkes sırayla konuşsun", "Herkes gurbetteki akrabasıyla üç dakika konuştu, nineler telefona bağırarak \"duyuyor musun oğlum?\" dedi.", {"mutlu": 40, "xp": 10}], ["📒 Muhtar deftere yazsın", "Muhtar \"telefon defteri\" tuttu; arayanın adı, saati, konuşulan dakika… Düzen sağlandı!", {"altin": 30, "xp": 8}]]}
 		"elektrik":
 			return {"b": "Köye elektrik geldi!", "m": "Direkler dikildi, teller çekildi. Bu akşam köyde ilk kez ampuller yanacak! Herkes meydanda bekliyor.",
-				"s": [["Şalteri muhtar indirsin", "Muhtar \"Bismillah\" deyip şalteri indirdi, köy bir anda aydınlandı! Çocuklar çığlık attı, yaşlılar gözyaşlarını sildi.", {"mutlu": 50, "xp": 15}], ["Son gaz lambası gecesi", "Elektrik yarına bırakıldı; son bir gece gaz lambası ışığında türküler söylendi. Ertesi akşam ampuller yandı.", {"mutlu": 40, "xp": 12}]]}
+				"s": [["🎉 Şalteri muhtar indirsin", "Muhtar \"Bismillah\" deyip şalteri indirdi, köy bir anda aydınlandı! Çocuklar çığlık attı, yaşlılar gözyaşlarını sildi.", {"mutlu": 50, "xp": 15}], ["🕯️ Son gaz lambası gecesi", "Elektrik yarına bırakıldı; son bir gece gaz lambası ışığında türküler söylendi. Ertesi akşam ampuller yandı.", {"mutlu": 40, "xp": 12}]]}
 		"otobus":
 			return {"b": "İlk otobüs seferi", "m": "Şehre ilk otobüs seferi başladı! Muavin \"Şehre gidenler, son iki koltuk!\" diye bağırıyor. Tavuk sepetini kucağına alan teyze ön koltuğa kuruldu.",
-				"s": [["Gençler şehri görsün", "Gençler şehirden döndü: \"Orada binalar göğe değiyor!\" Akşam kahvede şehir hikâyeleri dinlendi.", {"mutlu": 35, "xp": 10}], ["Ürünleri şehre götürün", "Otobüsün bagajı sepet, çuval doldu. Şehir pazarında iyi fiyata satıldı!", {"altin": 60, "xp": 8}]]}
+				"s": [["🎒 Gençler şehri görsün", "Gençler şehirden döndü: \"Orada binalar göğe değiyor!\" Akşam kahvede şehir hikâyeleri dinlendi.", {"mutlu": 35, "xp": 10}], ["🧺 Ürünleri şehre götürün", "Otobüsün bagajı sepet, çuval doldu. Şehir pazarında iyi fiyata satıldı!", {"altin": 60, "xp": 8}]]}
 		"sunnet":
 			var c: Array = (kayit_v.get("nufus", []) as Array).filter(func(k): return k["cins"] == "e" and yas(k) >= 5 and yas(k) <= 10)
 			if c.is_empty(): return null
 			var a: Dictionary = c[randi() % c.size()]
 			return {"b": "Sünnet düğünü", "m": "Küçük %s sünnet olacak! Pelerini, şapkası, asası hazır; ata binip köyü dolaşmak istiyor." % a["ad"],
-				"s": [["Atla köy turu", "%s beyaz atın üstünde köyü dolaştı, herkes cebine para sıkıştırdı. \"Maşallah, aslan gibi!\"" % a["ad"], {"mutlu": 30, "xp": 5}], ["Meydanda şenlik", "Meydanda kukla oynatıldı, pişmaniye dağıtıldı; çocuklar akşama kadar eğlendi.", {"mutlu": 35, "altin": 10}]]}
+				"s": [["🐎 Atla köy turu", "%s beyaz atın üstünde köyü dolaştı, herkes cebine para sıkıştırdı. \"Maşallah, aslan gibi!\"" % a["ad"], {"mutlu": 30, "xp": 5}], ["🎪 Meydanda şenlik", "Meydanda kukla oynatıldı, pişmaniye dağıtıldı; çocuklar akşama kadar eğlendi.", {"mutlu": 35, "altin": 10}]]}
 		"karne":
 			var c: Array = (kayit_v.get("nufus", []) as Array).filter(func(k): return yas(k) >= 7 and yas(k) < 15)
 			var a = c[randi() % c.size()] if not c.is_empty() else null
 			return {"b": "Karne günü", "m": "Okulda karneler dağıtıldı. %s Kahvede babalar karne konuşuyor." % ((a["ad"] + " takdir aldı!") if a != null else "Çocuklar karnelerini kapıp evlerine koştu."),
-				"s": [["Çocuklara dondurma", "Bakkalın bütün dondurmaları bitti! Çocuklar yaz tatiline mutlu girdi.", {"mutlu": 30, "xp": 4}], ["Öğretmene teşekkür", "Köylüler öğretmene ev yapımı reçel ve peynir götürdü; öğretmen çok duygulandı.", {"mutlu": 20, "xp": 6}]]}
+				"s": [["🍦 Çocuklara dondurma", "Bakkalın bütün dondurmaları bitti! Çocuklar yaz tatiline mutlu girdi.", {"mutlu": 30, "xp": 4}], ["📖 Öğretmene teşekkür", "Köylüler öğretmene ev yapımı reçel ve peynir götürdü; öğretmen çok duygulandı.", {"mutlu": 20, "xp": 6}]]}
 		"dugunkurban":
 			return {"b": "Kazan kaynıyor", "m": "Hasat iyi geçti, kadınlar \"meydanda keşkek kazanı kuralım\" diyor.",
-				"s": [["Kazanlar kurulsun", "Bütün gece keşkek dövüldü, davul zurna eşliğinde köy doydu.", {"mutlu": 30, "xp": 5}], ["Fırında ekmek dağıtılsın", "Fırından sıcak ekmek kokusu yayıldı, her eve iki somun gitti.", {"env": {"ekmek": 2}, "mutlu": 15}]]}
+				"s": [["🍲 Kazanlar kurulsun", "Bütün gece keşkek dövüldü, davul zurna eşliğinde köy doydu.", {"mutlu": 30, "xp": 5}], ["🥖 Fırında ekmek dağıtılsın", "Fırından sıcak ekmek kokusu yayıldı, her eve iki somun gitti.", {"env": {"ekmek": 2}, "mutlu": 15}]]}
 		"maya":
 			var a = rast_kisi(kad); if a == null: return null
 			var g = rast_kisi(func(k): return k["cins"] == "k" and k["id"] != a["id"]); if g == null: return null
 			return {"b": "Maya istemeye geldi", "m": "Köye yeni gelin gelen %s, %s meşhur yoğurdundan bir kaşık maya istiyor." % [g["ad"], ilgi(a["ad"])],
-				"s": [["Mayayı ver, tarifi de anlat", "%s hem maya verdi hem sütün ne kadar ılık olacağını gösterdi. Ertesi sabah %s yoğurdu kaşık dikecek kadar tuttu!" % [a["ad"], ilgi(g["ad"])], {"env": {"yogurt": 2}, "mutlu": 20, "xp": 4}], ["Mandırada birlikte mayalasınlar", "İki kadın mandırada bir kazan süt mayaladı; gelin köye ısındı, mandıranın da yeni bir eli oldu.", {"env": {"yogurt": 3}, "xp": 6}]]}
+				"s": [["🥄 Mayayı ver, tarifi de anlat", "%s hem maya verdi hem sütün ne kadar ılık olacağını gösterdi. Ertesi sabah %s yoğurdu kaşık dikecek kadar tuttu!" % [a["ad"], ilgi(g["ad"])], {"env": {"yogurt": 2}, "mutlu": 20, "xp": 4}], ["👭 Mandırada birlikte mayalasınlar", "İki kadın mandırada bir kazan süt mayaladı; gelin köye ısındı, mandıranın da yeni bir eli oldu.", {"env": {"yogurt": 3}, "xp": 6}]]}
 		"baytar":
 			var a = rast_kisi(erk)
 			return {"b": "Baytar köyde", "m": "İlçeden baytar (veteriner) geldi, hayvanlara aşı yapacak.%s" % ((" " + a["ad"] + " Ağa \"bizimkiler sapasağlam\" diye homurdanıyor.") if a != null else ""),
-				"s": [["Bütün hayvanlar aşılansın", "Baytar akşama kadar ahır ahır dolaştı. Hayvanlar aşılandı, sütü de bereketlendi.", {"env": {"sut": 3}, "xp": 6}], ["Gençlere hayvan bakımını anlatsın", "Baytar kahvede gençlere yem, su ve ahır temizliğini anlattı. İçlerinden biri \"ben de baytar olacağım\" dedi!", {"mutlu": 20, "xp": 8}]]}
+				"s": [["💉 Bütün hayvanlar aşılansın", "Baytar akşama kadar ahır ahır dolaştı. Hayvanlar aşılandı, sütü de bereketlendi.", {"env": {"sut": 3}, "xp": 6}], ["📚 Gençlere hayvan bakımını anlatsın", "Baytar kahvede gençlere yem, su ve ahır temizliğini anlattı. İçlerinden biri \"ben de baytar olacağım\" dedi!", {"mutlu": 20, "xp": 8}]]}
 		"yayla":
 			return {"b": "Yayla vakti", "m": "Ovada ot sarardı. Çobanlar \"koyunları yaylaya çıkaralım\" diyor.",
-				"s": [["Sürüyle yaylaya çıkın", "Sürü yaylada bir hafta otladı; çobanlar dönüşte tulum tulum yün ve yayla tereyağı getirdi.", {"env": {"yun": 3, "tereyag": 1}, "xp": 5}], ["Yaylada şenlik", "Yaylada kazanlar kuruldu, kemençe çalındı, horon tepildi. Köy serinleyip döndü.", {"mutlu": 35, "xp": 4}]]}
+				"s": [["🐑 Sürüyle yaylaya çıkın", "Sürü yaylada bir hafta otladı; çobanlar dönüşte tulum tulum yün ve yayla tereyağı getirdi.", {"env": {"yun": 3, "tereyag": 1}, "xp": 5}], ["🔥 Yaylada şenlik", "Yaylada kazanlar kuruldu, kemençe çalındı, horon tepildi. Köy serinleyip döndü.", {"mutlu": 35, "xp": 4}]]}
 		"mektup":
 			var a = rast_kisi(func(k): return yas(k) >= 40); if a == null: return null
 			return {"b": "Şehirden mektup", "m": "%s, şehirde çalışan oğlundan mektup aldı: \"Köy kasaba olursa dönüp orada iş kuracağım.\"" % a["ad"],
-				"s": [["\"Dön oğul, köyde iş çok\" yazsın", "%s mektuba köyün yeni dükkânlarını, mandırayı, fırını anlattı. Kahvede herkes \"kasaba olmaya az kaldı\" diye konuştu." % a["ad"], {"mutlu": 30, "xp": 8}], ["Koli yollasın: peynir, tarhana, yün çorap", "Koli ertesi gün şehre yola çıktı. Oğlundan cevap geldi: \"Koliyi açınca bütün koğuş köy kokusuna toplandı!\"", {"mutlu": 20, "altin": 15, "xp": 5}]]}
+				"s": [["\"Dön oğul, köyde iş çok\" yazsın", "%s mektuba köyün yeni dükkânlarını, mandırayı, fırını anlattı. Kahvede herkes \"kasaba olmaya az kaldı\" diye konuştu." % a["ad"], {"mutlu": 30, "xp": 8}], ["📦 Koli yollasın: peynir, tarhana, yün çorap", "Koli ertesi gün şehre yola çıktı. Oğlundan cevap geldi: \"Koliyi açınca bütün koğuş köy kokusuna toplandı!\"", {"mutlu": 20, "altin": 15, "xp": 5}]]}
 	return null
 var _olay_sayac := 0
 func olay_adim():
@@ -4941,7 +4941,7 @@ func sahne_bitir():
 		var ik = sahne["inek"]; ik.erase("sahneP")
 		if ik.has("hiz_eski"): ik.hiz = ik["hiz_eski"]; ik.erase("hiz_eski")
 	if sahne.get("tamir", false) and sahne.get("ev") != null:
-		sahne["ev"].erase("hasar"); hesapla(); kayit_yaz_koy(); hasar_ciz(); gazete("Akan çatı imeceyle onarıldı, ev yine eskisi gibi.")
+		sahne["ev"].erase("hasar"); hesapla(); kayit_yaz_koy(); hasar_ciz(); gazete("🔨 Akan çatı imeceyle onarıldı, ev yine eskisi gibi.")
 	sahne = {}
 func sahne_adim(dt: float):
 	if sahne.is_empty(): return
@@ -4993,11 +4993,11 @@ func sahne_zaman():
 		sahne["faz"] = "kacti"; sahne["t"] = 0.0
 		for k in sahne["kat"]: k.erase("sahneH"); k.erase("sahneM")
 		sahne["kat"] = []
-		gazete("Sarıkız kaçtı! Kimse peşine düşmeyince Sarıkız dağa vurdu; ahırda bir inek eksik. Birkaç gün sonra kendi döner belki."); bildir("Sarıkız dağa kaçtı, ahırda bir inek eksik")
+		gazete("Sarıkız kaçtı! Kimse peşine düşmeyince Sarıkız dağa vurdu; ahırda bir inek eksik. Birkaç gün sonra kendi döner belki."); bildir("🐄 Sarıkız dağa kaçtı, ahırda bir inek eksik")
 		return
 	if sahne["id"] == "inek": yazi = "Kimse peşine düşmeyince Sarıkız kendi kendine ahıra döndü."
 	elif sahne["id"] == "gurbetci":
-		gazete("Almancı amca meydanda kimseyi bulamadı, hediyeleriyle şehre döndü.")
+		gazete("🚗 Almancı amca meydanda kimseyi bulamadı, hediyeleriyle şehre döndü.")
 		if sahne.get("oto") != null:
 			sahne["faz"] = "git"; sahne["t"] = 0.0; sahne["oto"]["yol"] = yol_rota(sahne["oto"].gr.position, sahne["oto"]["bas"])
 			for k in sahne["kat"]: k.erase("sahneH"); k.erase("sahneM"); k.ust.rotation.x = 0
@@ -5009,7 +5009,7 @@ func sahne_zaman():
 		kayit_yaz_koy(); gazete("Tavuk kavgası: Komşu tavukları süpürgeyle kovaladı; telaşlanan tavuklar bu sefer yumurtlamadı."); sahne_bitir(); return
 	elif sahne["id"] == "imece" and sahne.get("ev") != null:
 		sahne["ev"]["hasar"] = true; hesapla(); kayit_yaz_koy(); hasar_ciz()
-		gazete("Kimse imeceye gelmeyince çatı aktı; ev tamir edilene kadar yarı kapasite."); bildir("Bir evin çatısı aktı, tamir bekliyor")
+		gazete("🔨 Kimse imeceye gelmeyince çatı aktı; ev tamir edilene kadar yarı kapasite."); bildir("🔨 Bir evin çatısı aktı, tamir bekliyor")
 		var hev: Dictionary = sahne["ev"]; sahne_bitir()
 		if "--tamir" in OS.get_cmdline_user_args(): imece_cagir(hev); print("TAMIR basladi ", sahne.get("faz"), " hasar ", hev.get("hasar"))
 		return
@@ -5167,8 +5167,8 @@ func goc_tikla():
 	if not s["uzat"]:
 		var mf := func():
 			if sahne == s: s["uzat"] = true; s["t"] = min(float(s["t"]), 0.0); gazete("Muhtar %s ailesiyle konuştu; biraz daha beklemeye razı oldular." % s["ad"])
-		bt.append(["Muhtar gidip konuşsun", mf])
-	if s["sebep"].get("bina", false): bt.append(["İnşaat menüsü", func(): insa_ac()])
+		bt.append(["🤝 Muhtar gidip konuşsun", mf])
+	if s["sebep"].get("bina", false): bt.append(["🏗️ İnşaat menüsü", func(): insa_ac()])
 	bt.append(["Tamam", func(): pass, true])
 	modal_ac("%s ailesi göç ediyor" % s["ad"], ["Eşyalarını kamyona yüklüyorlar. \"%s\" diyorlar." % str(s["sebep"]["metin"]).capitalize(), "Sebep düzelirse eşyalarını geri indirip kalırlar. Kamyon yola çıkarsa ev boş kalır."], bt)
 var gelen_aile := 0
@@ -5295,7 +5295,7 @@ func yangin_sondur(kim: String):
 	if _yangin_fx: _yangin_fx.queue_free(); _yangin_fx = null
 	if b == null: return
 	var ad: String = BINA_BILGI[b["tip"]]["ad"]; kayit_yaz_koy()
-	bildir(("İtfaiye geldi, %s yangınını söndürdü!" if kim == "itfaiye" else "Köylüler kova kova su taşıdı, %s yangını söndü.") % ad)
+	bildir(("🚒 İtfaiye geldi, %s yangınını söndürdü!" if kim == "itfaiye" else "🪣 Köylüler kova kova su taşıdı, %s yangını söndü.") % ad)
 	gazete(("%s çıkan yangını itfaiye kısa sürede söndürdü." if kim == "itfaiye" else "%s yangın çıktı, köylüler el birliğiyle söndürdü.") % bulunma(ad))
 	if secili_b == b and bilgi_panel.visible: bina_goster(b)
 var _yangin_test := false
@@ -5387,11 +5387,11 @@ func mezar_yeri_ac():
 			var yid := 1
 			for q in kayit_v["b"]: yid = max(yid, int(q["id"]) + 1)
 			var yb := {"id": yid, "tip": "mezarlik2", "x": x, "z": z, "rot": int(mez.get("rot", 0)), "lv": 1, "insa": null, "ekNo": ekler.size() + 1}
-			kayit_v["b"].append(yb); karo_isle(yb, true); bina_ciz_tek(yb); gazete("Mezarlık doldu, yanına yeni bir bölüm açıldı."); kayit_yaz_koy(); return
-	bildir("Mezarlık doldu! Yanında 2×2 boş yer aç ki genişleyebilsin.")
+			kayit_v["b"].append(yb); karo_isle(yb, true); bina_ciz_tek(yb); gazete("🪦 Mezarlık doldu, yanına yeni bir bölüm açıldı."); kayit_yaz_koy(); return
+	bildir("🪦 Mezarlık doldu! Yanında 2×2 boş yer aç ki genişleyebilsin.")
 func cenaze_bitir():
 	var c: Dictionary = kayit_v["cenaze"]
-	if bina_var("mezarlik"): gazete("Lokmacı Samet, %s için mezarlığın önünde hayır lokması dağıttı. Allah rahmet eylesin." % c["ad"])
+	if bina_var("mezarlik"): gazete("🍩 Lokmacı Samet, %s için mezarlığın önünde hayır lokması dağıttı. Allah rahmet eylesin." % c["ad"])
 	if bina_var("hayiryeri") and int(c["gun"]) == gun_no(): kayit_v["hayirYemek"] = {"gun": gun_no(), "bas": oyun_saati(), "tur": "cenaze", "ad": c["ad"]}
 	kayit_v["mezarlar"].append({"ad": c["ad"], "gun": c["gun"]}); kayit_v.erase("cenaze"); kayit_yaz_koy()
 	mezar_yeri_ac(); mezar_ciz()
@@ -5950,11 +5950,11 @@ func ayar_ac():
 		"Siparişler: Siparişler düğmesinden siparişleri teslim et, altın ve tecrübe kazan."], [
 		["🔊 Ses açık" if ses_acik else "🔇 Ses kapalı", func(): kayit_v["ses"] = not ses_acik; kayit_yaz_koy(); ayar_ac(), true],
 		["✏️ Köyün adı", func(): ad_sor(), true],
-		["☁️ Hesap ve yedek", func(): modal_ac("Hesap ve yedek", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılır."], [["Tamam", func(): pass]]), true],
+		["☁️ Hesap ve yedek", func(): modal_ac("☁️ Hesap ve yedek", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılır."], [["Tamam", func(): pass]]), true],
 		["🎨 Grafik kalitesi", func(): kalite_menu(), true],
 		["🧺 Ürünleri köylüler toplasın" if kayit_v.get("otoTopla") != false else "🧺 Ürünleri ben toplarım", func():
 			kayit_v["otoTopla"] = kayit_v.get("otoTopla") == false; kayit_yaz_koy()
-			bildir("Hazır ürünleri artık köylüler toplayıp ambara taşıyacak" if kayit_v["otoTopla"] else "Hazır ürünleri sen toplayacaksın"), true],
+			bildir("🧺 Hazır ürünleri artık köylüler toplayıp ambara taşıyacak" if kayit_v["otoTopla"] else "🧺 Hazır ürünleri sen toplayacaksın"), true],
 		["🏞️ Dereyi taşı", func(): dere_ciz_basla()],
 		["💡 Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
 			kayit_v["rehberKapali"] = not (kayit_v.get("rehberKapali", false) == true); kayit_yaz_koy(); rehber_guncelle(), true],
@@ -6260,8 +6260,8 @@ func dokunma_sec(ekran: Vector2):
 	if x < 0 or z < 0 or x >= WN or z >= WN: return
 	var i := z * WN + x; var tt := int(arazi_t[i])
 	if tt == 2 or tt == 3: kesim_isaretle(i)
-	elif tt == 5: bildir("Dağlık arazi. Buraya bina yapılamaz.")
-	elif tt == 4: bildir("Dere. Kenarına balıkçı kulübesi kurabilirsin.")
+	elif tt == 5: bildir("⛰️ Dağlık arazi. Buraya bina yapılamaz.")
+	elif tt == 4: bildir("🏞️ Dere. Kenarına balıkçı kulübesi kurabilirsin.")
 
 # --- ağaç kesme / kaya kırma: web kesimIsaretle + oduncuAdim (KESIM_SURE 30 sn, ağaç devrilir, kütük kalır, yük taşınır)
 var agac_rezerve := {}
@@ -6272,7 +6272,7 @@ func kesim_isaretle(i: int):
 	if ks.has(k):
 		ks.erase(k); bildir("Kaya kırma iptal edildi." if kaya else "Kesim iptal edildi."); kayit_yaz_koy(); isaret_ciz(); return
 	ks[k] = 1
-	bildir("Kaya işaretlendi. Boştaki köylüler gelip kıracak (30 sn)." if kaya else ("Ağaç işaretlendi. Boştaki köylüler gelip kesecek (30 sn)." if koyluler.size() > 0 else "Ağaç işaretlendi. Kesmek için köylü lazım: ev yap."))
+	bildir("⛏️ Kaya işaretlendi. Boştaki köylüler gelip kıracak (30 sn)." if kaya else ("🪓 Ağaç işaretlendi. Boştaki köylüler gelip kesecek (30 sn)." if koyluler.size() > 0 else "🪓 Ağaç işaretlendi. Kesmek için köylü lazım: ev yap."))
 	kayit_yaz_koy(); isaret_ciz()
 func karo_poz(i: int) -> Vector3: return Vector3(i % WN + 0.5 - YARI, 0, i / WN + 0.5 - YARI)
 func isaretli_bul(p0: Vector3) -> int:
@@ -7484,7 +7484,7 @@ func goc_pencere():
 	var iyi: Array = (m["l"] as Array).filter(func(x): return float(x[0]) > 0); var kotu: Array = (m["l"] as Array).filter(func(x): return float(x[0]) < 0)
 	var st := statu_adi(); var yer := "Köye" if st == "Köy" else ("Kasabaya" if st == "Kasaba" else "Buraya")
 	var puan := float(m["puan"])
-	var durum_ := "Huzursuzluk var: aileler eşyasını toplayıp gitmeye başlayabilir. Sebebi düzeltirsen kalırlar." if puan < GOC_SINIR else ("Evler dolu: yeni aileler ev bekliyor. Ev kur ya da büyüt." if nufus_kapasite() <= nufus_say() else ("Herkes halinden memnun: aileler hızla geliyor." if puan >= 80 else "Aileler geliyor. Eksik binaları kurarsan daha hızlı gelirler."))
+	var durum_ := "😟 Huzursuzluk var: aileler eşyasını toplayıp gitmeye başlayabilir. Sebebi düzeltirsen kalırlar." if puan < GOC_SINIR else ("🏠 Evler dolu: yeni aileler ev bekliyor. Ev kur ya da büyüt." if nufus_kapasite() <= nufus_say() else ("😀 Herkes halinden memnun: aileler hızla geliyor." if puan >= 80 else "🙂 Aileler geliyor. Eksik binaları kurarsan daha hızlı gelirler."))
 	var sat := ["Bu hafta: " + ((noktali(h[0]) + " aile geldi") if h[0] > 0 else "gelen aile yok") + ((", %d aile göçtü" % h[1]) if h[1] > 0 else "") + ".", durum_]
 	if not kotu.is_empty(): sat.append("Şikâyetler: " + " · ".join(kotu.map(func(x): return str(x[1]))))
 	if not iyi.is_empty(): sat.append("%s çeken şeyler: " % yer + " · ".join(iyi.map(func(x): return str(x[1]).split(" (")[0])))
@@ -7521,7 +7521,7 @@ func kalite_menu():
 		kalite_secim = k
 		var f := FileAccess.open("user://ayar.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify({"kalite": k}))
 		kalite_uygula("yuksek" if k == "oto" else k); bildir("Grafik: " + ("Otomatik" if k == "oto" else str(KALITE[k]["ad"])))
-	modal_ac("Grafik kalitesi", ["Oyun kasıyorsa Düşük seç. Otomatik, telefon zorlanınca kaliteyi kendisi düşürür."], [
+	modal_ac("🎨 Grafik kalitesi", ["Oyun kasıyorsa Düşük seç. Otomatik, telefon zorlanınca kaliteyi kendisi düşürür."], [
 		[s.call("oto"), func(): sec.call("oto")], [s.call("yuksek"), func(): sec.call("yuksek"), true], [s.call("orta"), func(): sec.call("orta"), true], [s.call("dusuk"), func(): sec.call("dusuk"), true]])
 # --- web dereCizBasla/dereNokta/dereHesap/dereUygula: oyuncu derenin yeni yatağını çizer; dere son noktadan denize akar
 var dere_ciz := {}
@@ -7602,7 +7602,7 @@ func dere_ciz_basla():
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); v.add_child(h)
 		for d in [["↶ Geri", "#6b5a48", func(): if not dere_ciz.is_empty() and dere_ciz["noktalar"].size() > 0: dere_ciz["noktalar"].pop_back(); dere_onizle()], ["✕", "#d9503e", func(): dere_bitir()], ["Tamam", "#4fa83a", func(): dere_uygula()]]:
 			var b := web_dugme(d[0], d[1], "#ffffff"); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 70; b.pressed.connect(d[2]); h.add_child(b)
-	_dere_bar.visible = true; dere_onizle(); rehber_guncelle(); bildir("Derenin geçeceği yerlere sırayla dokun; dere son noktadan denize akar.")
+	_dere_bar.visible = true; dere_onizle(); rehber_guncelle(); bildir("🏞️ Derenin geçeceği yerlere sırayla dokun; dere son noktadan denize akar.")
 func dere_nokta(x: int, z: int):
 	if x < 0 or z < 0 or x >= WN or z >= WN: return
 	var i := z * WN + x
@@ -7630,7 +7630,7 @@ func dere_uygula():
 		if kayit_v.get("k") is Dictionary: (kayit_v["k"] as Dictionary).erase(str(i))
 	kayit_v["t"] = arazi_t; kayit_v["irmak"] = {"yol": yol, "golet": [], "selale": null}
 	kayit_yaz_koy()
-	bildir("Dere yeni yatağına aktı!" + ((" Kuruda kalan %d köprü söküldü, odunu geri geldi." % kop.size()) if kop.size() > 0 else ""))
+	bildir("🏞️ Dere yeni yatağına aktı!" + ((" Kuruda kalan %d köprü söküldü, odunu geri geldi." % kop.size()) if kop.size() > 0 else ""))
 	dere_bitir()
 	if kayit_adi == "ornek": get_tree().call_deferred("reload_current_scene")  # arazi ve dere ağı kayıttan yeniden kurulur
 	else: print("DERE uygulandı ", (yol as Array).size(), " kare (test kaydı, yeniden kurulmadı)")
@@ -7664,7 +7664,7 @@ func koylu_karti(k: Dictionary):
 	var kp_: Array = kayit_v.get("kp", []) if kayit_v.get("kp") is Array else []
 	var kp: Dictionary = kp_[i] if i >= 0 and i < kp_.size() and kp_[i] is Dictionary else {}
 	var isb = k.get("isB")
-	var is_ := "Emekli: çalışmıyor, kahvede, bahçede, torunlarıyla vakit geçiriyor" if yasli and not cocuk else ("Bugün izinli, gezip dinleniyor" if i >= 0 and izinli(i) and not cocuk else (str(BINA_BILGI[isb["tip"]]["ad"]) if isb != null else ("Öğrenci" if cocuk else "Boşta")))
+	var is_ := "🧓 Emekli: çalışmıyor, kahvede, bahçede, torunlarıyla vakit geçiriyor" if yasli and not cocuk else ("🏖️ Bugün izinli, gezip dinleniyor" if i >= 0 and izinli(i) and not cocuk else (str(BINA_BILGI[isb["tip"]]["ad"]) if isb != null else ("Öğrenci" if cocuk else "Boşta")))
 	var sat := []
 	if kisi is Dictionary: sat.append("%d yaşında · %s" % [yas(kisi), "Kadın" if kisi["cins"] == "k" else "Erkek"])
 	sat.append(is_)
@@ -7675,7 +7675,7 @@ func koylu_karti(k: Dictionary):
 		elif kp.get("araba"): mes = "At arabacı"
 		elif isb != null: mes = MESLEK.get(isb["tip"], str(BINA_BILGI[isb["tip"]]["ad"]) + " çalışanı") + (" (arabalı)" if kp.get("oto") else "")
 		elif i % 2 == 1: mes = "Ev hanımı"
-		else: mes = "İş arıyor (yeni iş yeri kurulunca çalışır)"
+		else: mes = "🔎 İş arıyor (yeni iş yeri kurulunca çalışır)"
 		sat.append("Mesleği: " + mes)
 		if i >= 0: sat.append("Haftalık izni: " + GUN_ADI[izin_gunu(i)] + ((" · bugün izinli: " + IZIN_AD.get(izin_plan(i), "")) if izin_plan(i) != "" else ""))
 	if kisi is Dictionary:
@@ -7683,7 +7683,7 @@ func koylu_karti(k: Dictionary):
 		if es is Dictionary: sat.append("%s ile evli" % es["ad"])
 		elif yas(kisi) >= 20: sat.append("Bekâr")
 		if kisi["cins"] == "e" and yas(kisi) >= 18: sat.append("Askerliğini yaptı" if kisi.get("askerlikBitti") == true else "Askerlik yaşı bekleniyor")
-	var arac := "Biçerdöveri ve traktörü var" if kp.get("bicer") else ("Traktörü var" if kp.get("traktor") else ("At arabacı" if kp.get("araba") else ("Atı var" if kp.get("at") else ("Otomobili var" if kp.get("oto") else ("Motosikleti var" if kp.get("binek") == "motor" else ("Bisikleti var" if kp.get("binek") == "bisiklet" else ""))))))
+	var arac := "Biçerdöveri ve traktörü var" if kp.get("bicer") else ("Traktörü var" if kp.get("traktor") else ("At arabacı" if kp.get("araba") else ("Atı var" if kp.get("at") else ("🚗 Otomobili var" if kp.get("oto") else ("🏍️ Motosikleti var" if kp.get("binek") == "motor" else ("🚲 Bisikleti var" if kp.get("binek") == "bisiklet" else ""))))))
 	if arac != "": sat.append(arac)
 	if kp.get("para") != null and not cocuk: sat.append("Birikimi: %d" % int(floor(float(kp["para"]))))
 	var ik := "kisi_e"
@@ -7842,7 +7842,7 @@ func plan_ac():
 	var dug := []
 	if P["yol"].size() > 0:
 		var c: Dictionary = BINA_BILGI["asfalt"]["cost"]
-		dug.append([("Asfalt yolları yaptır (%d altın, %d taş)" % [P["yol"].size() * int(c.get("altin", 0)), P["yol"].size() * int(c.get("tas", 0))]) if kasaba_mi() else ("Yolları yaptır (%d altın)" % (P["yol"].size() * int(BINA_BILGI["yol"]["cost"].get("altin", 1)))), func():
+		dug.append([("🛣️ Asfalt yolları yaptır (%d altın, %d taş)" % [P["yol"].size() * int(c.get("altin", 0)), P["yol"].size() * int(c.get("tas", 0))]) if kasaba_mi() else ("🛣️ Yolları yaptır (%d altın)" % (P["yol"].size() * int(BINA_BILGI["yol"]["cost"].get("altin", 1)))), func():
 			var n := plan_yollari_yap()
 			if n > 0: bildir("%s %d kare yolu yaptırıyor" % ["Belediye" if bel else "Muhtar", n])])
 	dug.append(["Haritada bak", func(): pass, "gri"])
@@ -7935,7 +7935,7 @@ func uc_test():
 	koylu_karti(koyluler[0]); await _bekle(); _bas("Takip et"); await _bekle(); print("UC takip=", takip_k != null); takip_k = null
 	# 8 plan yolları
 	plan_ac(); await _bekle(); var y0: int = kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size()
-	_bas("Yolları yaptır") or _bas("Asfalt yolları"); await _bekle(); print("UC plan yol +", kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size() - y0)
+	_bas("Yolları yaptır") or _bas("🛣️ Asfalt yolları"); await _bekle(); print("UC plan yol +", kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size() - y0)
 	# 9 ekim: boş tarla yap ve ek
 	var t = null
 	for b in kayit_v["b"]:
@@ -8298,7 +8298,7 @@ func cadir_kontrol():
 		if a["tip"] == "ambar" and a.get("gocebe", false) == true: a["gocebe"] = false; bina_kaldir_dunya(a); bina_ciz_tek(a)
 	kayit_yaz_koy(); ses("gorev")
 	gazete("🏠 Göçebe aile çadırını topladı, ilk evine taşındı. Artık burası onların yurdu.")
-	get_tree().create_timer(0.5).timeout.connect(func(): modal_ac("İlk ev!", ["Aile çadırını topladı, yeni evine taşındı. Artık burası yurdumuz.", "Yükler de çadır altından çıkıp yeni ambara kondu. Ev büyüdükçe ve yeni evler kurdukça akrabalar gelip yerleşecek, nüfus artacak."], [["Hayırlı olsun!", func(): pass]], "ilk_ev"))
+	get_tree().create_timer(0.5).timeout.connect(func(): modal_ac("İlk ev!", ["Aile çadırını topladı, yeni evine taşındı. Artık burası yurdumuz.", "Yükler de çadır altından çıkıp yeni ambara kondu. Ev büyüdükçe ve yeni evler kurdukça akrabalar gelip yerleşecek, nüfus artacak."], [["🎉 Hayırlı olsun!", func(): pass]], "ilk_ev"))
 
 # --- web etiketUc: toplayınca/besleyince/inşaat bitince binanın üstünde yükselip sönen yazı (+2 ve ürün ikonu); otomatik toplamada yok (sessizTopla)
 var _sessiz_topla := false
@@ -8338,7 +8338,7 @@ func _dunya_yukselt(v: Dictionary):
 		for b in al: b["tip"] = "yol"; _iade(v, BINA_BILGI["asfalt"]["cost"])
 		if not al.is_empty():
 			print("YUKSELT asfalt ", al.size()); var n := al.size()
-			get_tree().create_timer(3.0).timeout.connect(func(): bildir("Asfalt kasaba olunca dökülür: %d kare asfalt toprak yola döndü, parası iade edildi." % n))
+			get_tree().create_timer(3.0).timeout.connect(func(): bildir("🛣️ Asfalt kasaba olunca dökülür: %d kare asfalt toprak yola döndü, parası iade edildi." % n))
 	var ort := {}  # tarla/bahçe altındaki kareler
 	for q in bl:
 		if q["tip"] != "tarla" and q["tip"] != "bahce": continue
