@@ -3280,9 +3280,9 @@ func eylem_dugme(yazi: String, f: Callable, acik := true):
 func web_stil(bt: Button):
 	var t := bt.text; var bg := "#fffaf0"; var yz := "#4a3218"; var kenar := "#c9a868"
 	if t.begins_with("Yık") or t.begins_with("Evet, yık"): bg = "#d9503e"; yz = "#ffffff"; kenar = ""
-	elif t.contains("Taşı") or t.contains("Döndür") or t == "Vazgeç": bg = "#6b5a48"; yz = "#fff3d6"; kenar = ""
-	elif t.begins_with("⬆") or t.begins_with("Seviye") or t.contains("Asfalta") or t.contains("asfaltla"): bg = "#eab04a"; yz = "#3b2414"; kenar = ""
-	elif t.begins_with("Otomatik") or t.begins_with("Kendi kendine") or t.begins_with("Topla") or t.begins_with("Hasat") or t.begins_with("Ek ") or t.contains("Besle"): bg = "#4fa83a"; yz = "#ffffff"; kenar = ""
+	elif t.contains("Taşı") or t.contains("Döndür") or t == "Vazgeç" or t in ["Ambarı aç", "Siparişleri aç"]: bg = "#6b5a48"; yz = "#fff3d6"; kenar = ""
+	elif t.begins_with("⬆") or t.begins_with("Seviye") or t.ends_with(" topla") or t.contains("Asfalta") or t.contains("asfaltla"): bg = "#eab04a"; yz = "#3b2414"; kenar = ""
+	elif t in ["Muhtar köyü düzenlesin", "İmar planı yap"] or t.begins_with("Otomatik") or t.begins_with("Kendi kendine") or t.begins_with("Topla") or t.begins_with("Hasat") or t.begins_with("Ek ") or t.contains("Besle"): bg = "#4fa83a"; yz = "#ffffff"; kenar = ""
 	var st := StyleBoxFlat.new(); st.bg_color = Color.html(bg); st.set_corner_radius_all(20); st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 10; st.content_margin_bottom = 10
 	if kenar != "": st.border_color = Color.html(kenar); st.set_border_width_all(3)
 	st.shadow_color = Color.html(bg).darkened(0.35) if kenar == "" else Color.html("#a8864c"); st.shadow_offset = Vector2(0, 5)
@@ -3691,7 +3691,7 @@ func topla_eylem(b: Dictionary):
 	elif VERI.get("agac", {}).has(t):
 		var A: Dictionary = VERI["agac"][t]
 		if b.get("meyve") != null and simdi_ms() >= float(b["meyve"]): eylem_dugme("Topla (+%d %s)" % [int(A["adet"]), urun_ad(A["urun"])], func(): agac_topla_s(bk); ust_guncelle(); kayit_yaz_koy(); bina_goster(bk))
-		else: etiket(eylem_kutu, "Meyveler olgunlaşıyor: %s" % sure_yazi(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
+		else: etiket(eylem_kutu, "Meyveler olgunlaşıyor: %s" % sure_kisa(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
 	if VERI["tarif"].has(t) or VERI["hayvan"].has(t):  # web: yalnız atölye ve hayvan binasında
 		var kapali: bool = b.get("otoKapali", false) == true
 		eylem_dugme(("Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else ("Kendi kendine beslensin: %s" if VERI["hayvan"].has(t) else "Otomatik: %s")) % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
@@ -4220,7 +4220,7 @@ func nufus_ozet() -> Array:
 	return ["Nüfus kütüğü — %d kişi: %d bebek · %d çocuk · %d yetişkin · %d yaşlı" % [l.size(), say["bebek"], say["cocuk"], say["yetiskin"], say["yasli"]], ", ".join(s.slice(0, 40).map(func(k): return "%s (%d)" % [k["ad"], yas(k)]))]
 func bina_bilgi(b: Dictionary):
 	var t: String = b["tip"]; var d: Dictionary = durum.get(int(b["id"]), {}); var bb: Dictionary = BINA_BILGI.get(t, {})
-	if b.get("insa") == null and is_same(plan_merkez(), b): eylem_dugme("İmar planı yap" if t == "belediye" else "Muhtarın köy planı", func(): plan_ac())
+	if b.get("insa") == null and is_same(plan_merkez(), b) and t != "muhtar": eylem_dugme("İmar planı yap" if t == "belediye" else "Muhtar köyü düzenlesin", func(): plan_ac())
 	var yaz := func(s: String): etiket(eylem_kutu, s, 24, Color(0.25, 0.17, 0.1))
 	if bb.get("isci", false) and calisan(b) == 0: etiket(eylem_kutu, "Çalışan yok: işçi ekle ya da ev kur.", 24, Color(0.7, 0.2, 0.1))
 	if t == "ambar":
@@ -4253,8 +4253,12 @@ func bina_bilgi(b: Dictionary):
 			if int(td["serbest"]) > 0: yaz.call("Makineler %d kişinin işini yapıyor: %s%s" % [int(td["serbest"]), ("%d kişi fabrika ve atölyelerde" % int(td["fabrikada"])) if int(td["fabrikada"]) > 0 else "fabrika ve atölye yok", (", %d kişi işsiz" % int(td["issiz"])) if int(td["issiz"]) > 0 else ""])
 	if t == "muhtar":
 		var mh = kayit_v.get("muhtar")
-		if mh is Dictionary: yaz.call("Muhtar: %s · sonraki seçim %d gün sonra" % [mh.get("ad", ""), max(0, int(mh.get("bitis", 0)) - gun_no())])
+		if mh is Dictionary:
+			yaz.call("Muhtar: %s" % mh.get("ad", ""))
+			etiket(eylem_kutu, "Vaadi: “%s” · sonraki seçim %d gün sonra" % [emoji_sil(str(mh.get("vaat", ""))).strip_edges(), max(0, int(mh.get("bitis", 0)) - gun_no())], 22, Color(0.4, 0.32, 0.24))
 		elif not kasaba_mi(): yaz.call("Nüfus 80 olunca köy ilk muhtarını seçecek." if nufus_say() < 80 else "Seçim yakında yapılacak.")
+		if b.get("insa") == null and is_same(plan_merkez(), b): eylem_dugme("Muhtar köyü düzenlesin", func(): plan_ac())
+		elif b.get("insa") == null and plan_merkez() != null and plan_merkez()["tip"] == "belediye": etiket(eylem_kutu, "Köy planını artık belediye yapıyor (imar planı).", 22, Color(0.4, 0.32, 0.24))
 		var gz: Array = (kayit_v.get("gazete", []) as Array).slice(-5); gz.reverse()
 		if not gz.is_empty():
 			yaz.call("Son haberler:")
@@ -4278,7 +4282,21 @@ func bina_bilgi(b: Dictionary):
 	if t == "otogar": yaz.call("Turistler köyde dakikada %.1f altın harcıyor. Köy mutlu oldukça artar (keyif %%%d)." % [turist_geliri(), int(memnun_puan())])
 	if t in ["okul", "lise"]:
 		var og: Array = (kayit_v.get("nufus", []) as Array).filter(func(k): return yas(k) >= (6 if t == "okul" else 14) and yas(k) < YETISKIN_YAS)
-		yaz.call(("Öğrenci: %d" % og.size()) + (" · atölyeler %8 hızlı" if t == "lise" else ""))
+		if t == "lise": yaz.call("Lise öğrencisi: %d · Atölyeler %%8 hızlı" % og.size())
+		else:
+			var hs := oyun_saati()
+			yaz.call("Öğrenci: %d · %s" % [og.size(), ("Teneffüs!" if fmod(hs * 60.0, 60.0) >= 50.0 else "Derste") if hs >= 8.5 and hs < 14.0 else "Okul kapalı (ders 08:30–14:00)"])
+		yaz.call(" · ".join(og.map(func(k): return "%s (%d)" % [str(k.get("ad", "")), yas(k)])) if not og.is_empty() else ("Henüz lise çağında genç yok." if t == "lise" else "Henüz okul çağında çocuk yok."))
+	if t == "cami":
+		yaz.call("İmam: Eray Hoca")
+		var ek: Dictionary = _etk
+		if ek.get("tur", "") == "namaz": yaz.call("Şu an %s namazı kılınıyor." % str(ek.get("ad", "")))
+		else:
+			var hs := oyun_saati(); var sv = null
+			for v in VAKIT:
+				if float(v[1]) > hs: sv = v; break
+			var kal: float = ((float(sv[1]) - hs) if sv != null else (24.0 - hs + float(VAKIT[0][1]))) * GUN_SN / 24.0
+			yaz.call("Sıradaki ezan: %s (%s)" % [str(sv[0]) if sv != null else "Sabah", sure_kisa(int(ceil(kal)))])
 	if t == "saglik": yaz.call("Doktor köylülere bakıyor: yaşlılar çok daha uzun yaşıyor, vefatlar yarıya indi.")
 	if t == "sifa": yaz.call("Şifa evi sayesinde köyün yaşlıları daha uzun yaşıyor.")
 	if t == "mezarlik":
@@ -6171,6 +6189,7 @@ func bina_goster(b: Dictionary):
 	var yildiz := ""
 	if ml > 3: yildiz = "   Sv %d/%d" % [lv, ml]
 	bilgi_baslik.text = str(bb["ad"]) + yildiz
+	if not bilgi_panel.visible or secili_b != b: _panel_odak(b)
 	_baslik_yildiz(lv if ml > 1 and ml <= 3 else 0, ml if ml > 1 and ml <= 3 else 0)
 	bilgi_yazi.text = str(bb["acik"])
 	secili_b = b
@@ -6469,7 +6488,7 @@ func _unhandled_input(o):
 			dokunuslar.erase(o.index)
 			if dokunuslar.is_empty() and not _surukledi and o.position.distance_to(_dokunma_bas) < 20: dokunma_sec(o.position)
 	elif o is InputEventScreenDrag:
-		if o.position.distance_to(_dokunma_bas) > 20: _surukledi = true; takip_k = null
+		if o.position.distance_to(_dokunma_bas) > 20: _surukledi = true; takip_k = null; _kam_kay = null
 		var eski: Vector2 = dokunuslar.get(o.index, o.position)
 		if dokunuslar.size() >= 2:
 			var ks := dokunuslar.keys(); var diger: Vector2 = dokunuslar[ks[0] if ks[0] != o.index else ks[1]]
@@ -6558,6 +6577,11 @@ func _process(dt):
 	_process_ic(dt)
 func _process_ic(dt):
 	kalite_adim(dt)
+	if _kam_kay != null:
+		# web kamGuncelle: hedefe yumuşak kayma (k = 1 - 0,0001^dt)
+		hedef = hedef.lerp(_kam_kay, 1.0 - pow(0.0001, dt)); kamera_guncelle()
+		if hedef.distance_to(_kam_kay) < 0.01: _kam_kay = null
+	_halka_guncelle()
 	if takip_k != null:
 		if is_instance_valid(takip_k.get("gr")) and takip_k.gr.visible: hedef = hedef.lerp(Vector3(takip_k.gr.position.x, 0, takip_k.gr.position.z), min(1.0, dt * 4)); kamera_guncelle()
 		elif not is_instance_valid(takip_k.get("gr")): takip_k = null
@@ -8186,3 +8210,41 @@ func _seviye_dugme(yeni_lv: int, c: Dictionary, yeter_mi: bool, f: Callable) -> 
 	if not yeter_mi: bt.modulate = Color(1, 1, 1, 0.6)
 	bt.text = ""; bt.set_meta("yazi", l.text); bt.pressed.connect(f)
 	return bt
+
+# --- web panelAc: panel açılınca kamera binaya kayar (mesafenin %20'si kadar bakış yönünde geri), binanın altında sarı seçim halkası; alan etkili binada (komşu/kuyu/değirmen) çevre kareleri soluk sarı
+var _kam_kay = null
+var _halka: MeshInstance3D
+var _alan: MultiMeshInstance3D
+func _panel_odak(b: Dictionary):
+	var m := bina_merkez(b); var d := mesafe * 0.2
+	_kam_kay = Vector3(m.x + sin(aci_y) * d, 0, m.z + cos(aci_y) * d); takip_k = null
+	if _halka == null:
+		var am := ArrayMesh.new(); var v := PackedVector3Array(); var ix := PackedInt32Array()
+		for i in 41:
+			var a := i * TAU / 40.0
+			v.append(Vector3(cos(a) * 0.5, 0, sin(a) * 0.5)); v.append(Vector3(cos(a) * 0.58, 0, sin(a) * 0.58))
+		for i in 40:
+			var k := i * 2; ix.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
+		var ar := []; ar.resize(Mesh.ARRAY_MAX); ar[Mesh.ARRAY_VERTEX] = v; ar[Mesh.ARRAY_INDEX] = ix; am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ar)
+		var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_color = Color(1.0, 0.835, 0.31, 0.9); mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mt.cull_mode = BaseMaterial3D.CULL_DISABLED; mt.no_depth_test = false
+		_halka = MeshInstance3D.new(); _halka.mesh = am; _halka.material_override = mt; _halka.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_halka)
+		_alan = MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; var pm := PlaneMesh.new(); pm.size = Vector2(0.92, 0.92); mm.mesh = pm; mm.instance_count = 64; mm.visible_instance_count = 0; _alan.multimesh = mm
+		var am2 := StandardMaterial3D.new(); am2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; am2.albedo_color = Color(1.0, 0.945, 0.66, 0.32); am2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _alan.material_override = am2; _alan.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_alan)
+	var s: float = BOY.get(b["tip"], 1)
+	_halka.scale = Vector3.ONE * (s * 0.95 + 0.1); _halka.position = Vector3(m.x, 0.03, m.z)
+	# alanGoster: komşu sayan binalar, kuyu ve değirmen — 2 kare çevredeki kara kareleri
+	var bd: Dictionary = BINA_BILGI.get(b["tip"], {}); var n := 0
+	if bd.get("komsu", 0) or b["tip"] in ["kuyu", "degirmen"]:
+		var x := int(b["x"]); var z := int(b["z"]); var sb := int(s)
+		for zz in range(z - 2, z + sb + 2):
+			for xx in range(x - 2, x + sb + 2):
+				if xx < 0 or zz < 0 or xx >= WN or zz >= WN or int(arazi_t[zz * WN + xx]) == 0: continue
+				if xx >= x and xx < x + sb and zz >= z and zz < z + sb: continue
+				if karo_bina.has(zz * WN + xx): continue  # web'de yol/bina üstü vurgu altta kalıyor
+				if n < 64: _alan.multimesh.set_instance_transform(n, Transform3D(Basis(), Vector3(xx + 0.5 - YARI, 0.02, zz + 0.5 - YARI))); n += 1
+	_alan.multimesh.visible_instance_count = n
+func _halka_guncelle():
+	if _halka == null: return
+	var g: bool = bilgi_panel.visible and secili_b != null
+	if _halka.visible != g: _halka.visible = g; _alan.visible = g
+	if g and rehber_kart != null and rehber_kart.visible: rehber_kart.visible = false  # web: panel açıkken rehber balonu gizli
