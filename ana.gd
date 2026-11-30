@@ -253,7 +253,7 @@ func web_kaydi_ciz(ad: String):
 	koylu_koy(serit, 0)
 	call_deferred("hazirla_hepsi"); call_deferred("kutuk_ciz"); call_deferred("isaret_ciz"); call_deferred("hasar_ciz"); call_deferred("mezar_ciz"); call_deferred("oto_topla"); call_deferred("cubuk_guncelle")
 	if _perf_yuk: _yo += "%s %d  " % ["koylu", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
-	tarlaci_koy(v["b"], 48)
+	tarlaci_yenile()
 	if _perf_yuk: _yo += "%s %d  " % ["tarlaci", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	dag_kur(t)
 	if _perf_yuk: _yo += "%s %d  " % ["dag", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
@@ -1060,42 +1060,71 @@ func is_adim(k: Dictionary, dt: float):
 		for u in [k.bL, k.bR, k.kL, k.kR]: u.rotation.x = lerp(u.rotation.x, 0.0, dt * 6)
 # web'deki gibi tarlada çapa yapan köylüler: eğilir, çapayı kaldırıp vurur, ara ara yer değiştirir
 var tarlacilar := []
-var _tarlaci_merkez := Vector3(1e9, 0, 0)
+# web tarlaIsciAdim: saniyede bir — gündüz (07:00–18:30), etkinlik yokken ve kamera 34'ten yakınken, kamera hedefine 18 kare içindeki ekilmemiş/büyüyen tarlalarda çalışanlar;
+# en çok 10 tarla, yeni tarla 14 kare içinden en yakın önce; makineli (kademe>0) tarlada makine sürmüyorsa 2'den az kişi varsa kimse çıkmaz. Uzaklaşan/olgunlaşan tarladakiler kalkar.
+var _ti_grup := {}   # tarla id -> {"kisi": [insan], "mak": makine ya da null, "L": kademe}
+var _ti_sayac := 0
+var _ti_mat := []
 func tarlaci_yenile():
-	# kamera başka tarlalara gidince çapa yapan köylüler de oraya geçer (yalnız kameraya yakın tarlalar canlandırılır)
-	if Vector2(hedef.x - _tarlaci_merkez.x, hedef.z - _tarlaci_merkez.z).length() < 8 or kayit_v.is_empty(): return
-	for k in tarlacilar: k.gr.queue_free()
-	for o in makineler: o.kap.queue_free()
-	makineler.clear(); tarlacilar.clear(); tarlaci_koy(kayit_v["b"], 48); cubuk_guncelle()
-func tarlaci_koy(bl: Array, n: int):
-	_tarlaci_merkez = hedef
-	var l := []
-	for b in bl:
-		if b["tip"] in ["tarla", "bahce"] and b.get("insa") == null: l.append(b)
-	l.sort_custom(func(a, b): return Vector2(a["x"] - YARI, a["z"] - YARI).distance_squared_to(Vector2(hedef.x, hedef.z)) < Vector2(b["x"] - YARI, b["z"] - YARI).distance_squared_to(Vector2(hedef.x, hedef.z)))
-	var sap := StandardMaterial3D.new(); sap.albedo_color = Color.html("#7a5532"); var dmr := StandardMaterial3D.new(); dmr.albedo_color = Color.html("#8f9aa3"); dmr.metallic = 0.3
-	var td := tarim_durum(); var kad: Dictionary = td.get("kademe", {}); var koop: bool = td.get("koop", false)
-	var k := 0
-	for b in l:
-		if k >= n: break
-		var L: int = int(kad.get(int(b["id"]), 0)) if b["tip"] == "tarla" else 0
-		var kisi: int = min(3, TARIM_KISI[L] + (1 if koop and L > 0 else 0))
-		var mrk := Vector3(int(b["x"]) + 0.5 - YARI, TOPRAK_Y if b["tip"] == "tarla" else 0.0, int(b["z"]) + 0.5 - YARI)
-		if L > 0: makine_kur(b, L, mrk)
-		for j in kisi:
-			if k >= n: break
-			if L > 0 and j == 0: continue  # birinci kişi makineyi sürer
-			var kadin: bool = k % 2 == 1
-			var ad: String = ("k" if kadin else "e") + str((k * 3 + 1) % 4)
-			if donem_kip != "" and randf() < 0.3: ad += donem_kip
-			var ins := insan_yap(ad)
-			ins.kR.add_child(capa_yap(sap, dmr))
-			add_child(ins.gr); ins["m"] = mrk
-			ins.gr.position = mrk + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)); ins.gr.rotation.y = randf() * TAU
-			ins["faz"] = randf() * TAU; ins["hiz"] = randf_range(2.6, 3.4); ins["sure"] = randf_range(4, 9); ins["hedef"] = ins.gr.position
-			ins["b"] = b
-			if j == (1 if L > 0 else 0) and b["tip"] == "tarla": ins["cubuk"] = cubuk_yap(ins.gr)
-			tarlacilar.append(ins); k += 1
+	if kayit_v.is_empty(): return
+	var h := oyun_saati()
+	var acik: bool = h >= 7.0 and h < 18.5 and _etk.is_empty() and mesafe < 34.0
+	var yakin := {}
+	if acik:
+		var hm := Vector3(hedef.x, 0, hedef.z)
+		for b in kayit_v["b"]:
+			if b["tip"] != "tarla" or b.get("insa") != null: continue
+			if b.get("ekin") is Dictionary and ekin_asama(b) >= 2: continue
+			var d := bina_merkez(b).distance_squared_to(hm)
+			if d < 324.0: yakin[int(b["id"])] = [b, d]
+	var td: Dictionary = tarim_durum() if not yakin.is_empty() else {}
+	var kad: Dictionary = td.get("kademe", {}); var koop: bool = td.get("koop", false)
+	var iste := {}
+	for id in yakin:
+		var b: Dictionary = yakin[id][0]; var L := int(kad.get(id, 0)); var n: int = min(3, TARIM_KISI[L] + (1 if koop and L > 0 else 0))
+		var sur: bool = not b.get("ekin") is Dictionary or ekin_asama(b) == 0
+		if L > 0 and not sur and n < 2: continue
+		iste[id] = [b, float(yakin[id][1]), L, n]
+	for id in _ti_grup.keys():
+		var g: Dictionary = _ti_grup[id]
+		if not iste.has(id) or int(iste[id][2]) != int(g.L): _ti_sil(id)
+	var yeni := []
+	for id in iste:
+		if not _ti_grup.has(id) and float(iste[id][1]) < 196.0: yeni.append(iste[id])
+	yeni.sort_custom(func(a, c): return float(a[1]) < float(c[1]))
+	for v in yeni:
+		if _ti_grup.size() >= 10: break
+		_ti_kur(v[0], int(v[2]), int(v[3]))
+	cubuk_guncelle()
+func _ti_sil(id: int):
+	var g: Dictionary = _ti_grup[id]
+	for ins in g.kisi:
+		if is_instance_valid(ins.gr): ins.gr.queue_free()
+		tarlacilar.erase(ins)
+	if g.mak != null:
+		if is_instance_valid(g.mak.kap): g.mak.kap.queue_free()
+		makineler.erase(g.mak)
+	_ti_grup.erase(id)
+func _ti_kur(b: Dictionary, L: int, kisi: int):
+	if _ti_mat.is_empty():
+		var sap := StandardMaterial3D.new(); sap.albedo_color = Color.html("#7a5532"); var dmr := StandardMaterial3D.new(); dmr.albedo_color = Color.html("#8f9aa3"); dmr.metallic = 0.3; _ti_mat = [sap, dmr]
+	var mrk := Vector3(int(b["x"]) + 0.5 - YARI, TOPRAK_Y, int(b["z"]) + 0.5 - YARI)
+	var g := {"kisi": [], "mak": null, "L": L}
+	if L > 0: makine_kur(b, L, mrk); g.mak = makineler[-1]
+	for j in kisi:
+		if L > 0 and j == 0: continue  # birinci kişi makineyi sürer
+		var k := _ti_sayac; _ti_sayac += 1
+		var kadin: bool = k % 2 == 1
+		var ad: String = ("k" if kadin else "e") + str((k * 3 + 1) % 4)
+		if donem_kip != "" and randf() < 0.3: ad += donem_kip
+		var ins := insan_yap(ad)
+		ins.kR.add_child(capa_yap(_ti_mat[0], _ti_mat[1]))
+		add_child(ins.gr); ins["m"] = mrk
+		ins.gr.position = mrk + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)); ins.gr.rotation.y = randf() * TAU
+		ins["faz"] = randf() * TAU; ins["hiz"] = randf_range(2.6, 3.4); ins["sure"] = randf_range(4, 9); ins["hedef"] = ins.gr.position
+		ins["b"] = b
+		tarlacilar.append(ins); g.kisi.append(ins)
+	_ti_grup[int(b["id"])] = g
 func capa_yap(sap: Material, dmr: Material) -> Node3D:
 	var capa := Node3D.new(); capa.position = Vector3(0, -0.11, 0.02); capa.rotation.x = 1.2
 	var c1 := MeshInstance3D.new(); var m1 := BoxMesh.new(); m1.size = Vector3(0.012, 0.012, 0.16); c1.mesh = m1; c1.material_override = sap; c1.position.z = 0.05; capa.add_child(c1)
@@ -6770,6 +6799,7 @@ func _process_devam2(dt: float):
 		else: dere_bitir()
 	if kare == 12 and OS.get_cmdline_user_args().has("--seviye"): seviye_modal(28, 280)
 	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
+	if kare % 50 == 0 and OS.get_cmdline_user_args().has("--tarlacitest"): print("TARLACI kare ", kare, " n ", tarlacilar.size(), " gorunen ", tarlacilar.filter(func(k): return k.gr.visible).size(), " tarla ", tarlacilar.map(func(k): return int(k.b["id"])).reduce(func(a, x): a[x] = 1; return a, {}).size(), " etk ", _etk.get("tur", ""), " saat ", snapped(oyun_saati(), 0.1), " mesafe ", mesafe)
 	if kare == 14 and OS.get_cmdline_user_args().has("--toplatest"):
 		for b in kayit_v["b"]:
 			if VERI["hayvan"].has(b["tip"]) and b.get("hayvan") is Array and b["hayvan"].size() > 0 and b.get("insa") == null: b["hayvan"][0]["bit"] = simdi_ms() - 1000; break
