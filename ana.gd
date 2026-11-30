@@ -104,6 +104,7 @@ func web_kaydi_ciz(ad: String):
 			for b in v["b"]:
 				if b["tip"] == pr[0] and b.get("insa") == null:
 					b["tip"] = pr[1]; b["lv"] = int(pr[2]) if pr.size() > 2 else 1; hedef_arg = Vector3(int(b["x"]) + 0.5 - YARI, 0, int(b["z"]) + 0.5 - YARI); print("TIPTEST ", b["x"], ",", b["z"]); break
+	_dunya_yukselt(v)
 	# web'de sis kapalı (SIS_KAPALI): bütün ada açık, keşfedilecek kapalı bölge yok
 	var ac_ := []; ac_.resize(SN_ * SN_); ac_.fill(1); v["ac"] = ac_; v["kasif"] = null
 	if v.get("nufus") is Array: v["nufus"] = v["nufus"].filter(func(k): return k is Dictionary and k.has("id") and k.has("dogum") and k.has("cins") and k.has("ad"))
@@ -6854,6 +6855,9 @@ func _process_devam2(dt: float):
 				var tp := a.substr(12)
 				for b in kayit_v["b"]:
 					if b["tip"] == tp and b.get("insa") == null: bina_goster(b); break
+	if kare == 12 and OS.get_cmdline_user_args().has("--yukselttest"):
+		var es := kayit_v; var v := {"res": {"altin": 0.0, "odun": 0.0, "tas": 0.0}, "env": {}, "nufus": [], "b": [{"tip": "asfalt", "x": 5, "z": 5}, {"tip": "asfalt", "x": 6, "z": 5}, {"tip": "kale", "x": 9, "z": 9}, {"tip": "cit", "x": 1, "z": 1}, {"tip": "tarla", "x": 2, "z": 2}, {"tip": "cit", "x": 2, "z": 2}]}
+		kayit_v = v; _dunya_yukselt(v); print("YT b ", v["b"].map(func(q): return q["tip"]), " res ", v["res"], " env ", v["env"]); kayit_v = es
 	if kare == 14 and OS.get_cmdline_user_args().has("--toplatest"):
 		for b in kayit_v["b"]:
 			if VERI["hayvan"].has(b["tip"]) and b.get("hayvan") is Array and b["hayvan"].size() > 0 and b.get("insa") == null: b["hayvan"][0]["bit"] = simdi_ms() - 1000; break
@@ -8294,3 +8298,34 @@ func _ucan_adim(dt: float):
 		var q: Vector3 = e.p + Vector3(0, e.yas * 0.6, 0)
 		if kamera.is_position_behind(q): d.visible = false; continue
 		d.visible = true; d.size = d.get_combined_minimum_size(); d.position = kamera.unproject_position(q) - d.size / 2; d.modulate.a = min(1.0, (1.3 - e.yas) * 3.0)
+
+# --- web dunyaYukselt (yükleme düzeltmeleri): kale oyundan çıkarıldı (kaldırılır, malzemesi iade), kasaba olmamış köyde asfalt toprak yola döner (parası iade),
+# altında tarla/bahçe kalmayan çit kalkar (odunu iade)
+func _iade(v: Dictionary, c: Dictionary):
+	for r in c:
+		if (v["res"] as Dictionary).has(r): v["res"][r] = float(v["res"][r]) + float(c[r])
+		else:
+			if not v.get("env") is Dictionary: v["env"] = {}
+			v["env"][r] = int(v["env"].get(r, 0)) + int(c[r])
+func _dunya_yukselt(v: Dictionary):
+	if BINA_BILGI.is_empty(): BINA_BILGI = JSON.parse_string(FileAccess.get_file_as_string("res://bina.json"))
+	var bl: Array = v.get("b", [])
+	var kl := bl.filter(func(b): return b["tip"] == "kale")
+	for b in kl: _iade(v, BINA_BILGI["kale"]["cost"]); bl.erase(b)
+	if not kl.is_empty(): print("YUKSELT kale ", kl.size())
+	if not kasaba_mi():
+		var al := bl.filter(func(b): return b["tip"] == "asfalt")
+		for b in al: b["tip"] = "yol"; _iade(v, BINA_BILGI["asfalt"]["cost"])
+		if not al.is_empty():
+			print("YUKSELT asfalt ", al.size()); var n := al.size()
+			get_tree().create_timer(3.0).timeout.connect(func(): bildir("Asfalt kasaba olunca dökülür: %d kare asfalt toprak yola döndü, parası iade edildi." % n))
+	var ort := {}  # tarla/bahçe altındaki kareler
+	for q in bl:
+		if q["tip"] != "tarla" and q["tip"] != "bahce": continue
+		var bx: int = BOY.get(q["tip"], 1)
+		for dz in bx:
+			for dx in bx: ort[(int(q["z"]) + dz) * 100000 + int(q["x"]) + dx] = true
+	var alt := func(c): return ort.has(int(c["z"]) * 100000 + int(c["x"]))
+	var cl := bl.filter(func(c): return c["tip"] == "cit" and not alt.call(c))
+	for c in cl: bl.erase(c)
+	if not cl.is_empty(): v["res"]["odun"] = float(v["res"]["odun"]) + cl.size(); print("YUKSELT cit ", cl.size())
