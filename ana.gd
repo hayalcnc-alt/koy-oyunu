@@ -3481,7 +3481,7 @@ func uretim_topla_s(b: Dictionary) -> int:
 		var q = b["kuyruk"].pop_front(); env_ekle(q["u"], 1); n += 1; xp += float(VERI["urun"].get(q["u"], {}).get("xp", 0))
 	if n > 0:
 		xp_ekle(xp)
-		if b["tip"] in ["fabrika", "mandira", "keresteci"]:
+		if b["tip"] in ["fabrika", "mandira", "keresteci"] and nakliye_is.size() < 6 and kasaba_mi():
 			var og = null
 			for q in kayit_v["b"]:
 				if q["tip"] == "otogar" and q.get("insa") == null: og = q; break
@@ -3534,7 +3534,11 @@ func oto_topla():
 			elif VERI.get("agac", {}).has(t) and b.get("meyve") != null: n_top += agac_topla_s(b)
 			elif VERI.get("topla", {}).has(t): n_top += kovan_topla_s(b)
 			elif t == "ev": n_top += tarh_topla(b)
-	hesapla(); oto_uretim()
+	if n_top > 0: ust_guncelle(); kayit_yaz_koy()
+	if _oto_uretim_sonra: return  # üretim ve dükkân saati bir sonraki karede (_tik_asama 4)
+	hesapla(); oto_uretim(); _oto_dukkan()
+var _oto_uretim_sonra := false
+func _oto_dukkan():
 	if not mesaide():
 		for b in kayit_v["b"]:
 			if not b["tip"] in DUKKAN or b.get("insa") != null: continue
@@ -3542,7 +3546,6 @@ func oto_topla():
 			for q in b.get("kuyruk", []):
 				if float(q["bas"]) > simdi_ms(): q["bas"] = float(q["bas"]) + 3000.0
 				if float(q["bit"]) > simdi_ms(): q["bit"] = float(q["bit"]) + 3000.0
-	if n_top > 0: ust_guncelle(); kayit_yaz_koy()
 func hasat(b: Dictionary):
 	if ekin_asama(b) != 2: return
 	env_ekle(b["ekin"]["tip"], 2); b["ekin"] = null
@@ -3650,7 +3653,7 @@ func oto_uretim():
 				b["otoSira"] = int(b.get("otoSira", 0) if b.get("otoSira") != null else 0) + 1
 				var r: Dictionary = havuz[int(b["otoSira"]) % havuz.size()]
 				for k in r["girdi"]: harca(k, float(r["girdi"][k]))
-				if g == 0: nakliye_iste(nak_kaynak(r["girdi"], b), b)
+				if g == 0 and nakliye_is.size() < 6 and kasaba_mi(): nakliye_iste(nak_kaynak(r["girdi"], b), b)  # kaynak araması yalnız kuyruğa girecekse
 				var son := float(b["kuyruk"][-1]["bit"]) if b["kuyruk"].size() > 0 else 0.0
 				var bas: float = max(simdi_ms(), son)
 				b["kuyruk"].append({"u": r["urun"], "bas": bas, "bit": bas + float(r["sure"]) * 1000.0 / max(1.0, 0.4 + 0.6 * calisan(b))})
@@ -6416,13 +6419,27 @@ var _perf_t := {}
 var _perf_n := 0
 var lamba_yer := []
 var lamba_hale: MultiMeshInstance3D
+var _tak := "--takilma" in OS.get_cmdline_user_args()
+var _tak_l := []
 func _process(dt):
+	if _tak:
+		var _p0 := Time.get_ticks_usec(); var tik: bool = _isik_say - dt <= 0
+		_process_ic(dt)
+		var ms: float = (Time.get_ticks_usec() - _p0) / 1000.0
+		if Engine.get_process_frames() > 60: _tak_l.append([ms, tik])
+		if Engine.get_process_frames() == 1250:
+			var tikli := _tak_l.filter(func(x): return x[1]); var tiksiz := _tak_l.filter(func(x): return not x[1])
+			print("TAKILMA kare ", _tak_l.size(), " 16ms+ ", _tak_l.filter(func(x): return x[0] > 16).size(), " tikli ", tikli.size(), " tikli_max ", tikli.map(func(x): return x[0]).max() if not tikli.is_empty() else 0, " tikli_ort ", (tikli.reduce(func(a, x): return a + x[0], 0.0) / max(1, tikli.size())), " tiksiz_max ", tiksiz.map(func(x): return x[0]).max(), " tiksiz_ort ", tiksiz.reduce(func(a, x): return a + x[0], 0.0) / max(1, tiksiz.size()), " tiksiz16+ ", tiksiz.filter(func(x): return x[0] > 16).size())
+		return
+	_process_ic(dt)
+func _process_ic(dt):
 	kalite_adim(dt)
 	if takip_k != null:
 		if is_instance_valid(takip_k.get("gr")) and takip_k.gr.visible: hedef = hedef.lerp(Vector3(takip_k.gr.position.x, 0, takip_k.gr.position.z), min(1.0, dt * 4)); kamera_guncelle()
 		elif not is_instance_valid(takip_k.get("gr")): takip_k = null
 	_isik_say -= dt
-	if _isik_say <= 0:
+	if _tik_asama > 0 and not kayit_v.is_empty(): _tik_devam()
+	elif _isik_say <= 0:
 		var tk0 := Time.get_ticks_usec()
 		_tik_ic()
 		if _perf: _perf_t["tik1sn"] = float(_perf_t.get("tik1sn", 0)) + (Time.get_ticks_usec() - tk0) * 1.0
@@ -6526,9 +6543,10 @@ func _tik_ic():
 			if "--kahvetest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("KAHVE sira ", _kahve_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("kahvede", false)).size(), " hamam ", _hamam_sira.size(), " icerde ", koyluler.filter(func(k): return k.get("hamamda", false) and not k.gr.visible).size())
 			if "--cocuktest" in OS.get_cmdline_user_args() and _halk_say % 10 == 0: print("COCUK ", cocuklar.size(), " kosan ", cocuklar.filter(func(c): return c.get("kos", false)).size(), " gorunen ", cocuklar.filter(func(c): return c.gr.visible).size(), " meydan ", _meydan_sira.size(), " oturan ", koyluler.filter(func(k): return k.get("meydanda", false)).size(), " yaslar ", (kayit_v.get("nufus", []) as Array).map(func(q): return yas(q)).slice(-12))
 			_iskeleler = kayit_v["b"].filter(func(q): return q["tip"] == "iskele" and q.get("insa") == null)
-			_benzinlik_var = bina_var("benzinlik") or _bt_on; traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle(); insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
-			if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
-			etkinlik_adim()
+			_benzinlik_var = bina_var("benzinlik") or _bt_on
+			# saniyelik işler üç kareye yayılır (büyük köyde tek karede ~90 ms takılma yapıyordu); sıra ve sıklık aynı
+			_tik_asama = 1
+			if _tak_tek: _tik_devam(); _tik_devam()
 			if _halk_say == 4 and "--hedefac" in OS.get_cmdline_user_args() and _modal == null: hedef_ac()
 			if _halk_say == 1 and "--hayirtest" in OS.get_cmdline_user_args(): kayit_v["hayirYemek"] = {"gun": gun_no(), "bas": oyun_saati() - 0.05, "tur": "dugun"}
 			if _halk_say == 3 and "--isktest" in OS.get_cmdline_user_args():
@@ -6540,10 +6558,33 @@ func _tik_ic():
 			if _halk_say == 4 and "--ayarac" in OS.get_cmdline_user_args() and _modal == null: ayar_ac()
 			if _halk_say == 3 and "--sestest" in OS.get_cmdline_user_args():
 				for s in ["kes", "tas", "insa", "tamam", "gorev", "yik", "hata", "balta"]: var w := ses_uret(s); print("SES ", s, " ", w.data.size()); ses(s)
-			if _oto_say >= 3: _oto_say = 0; oto_topla()
 		if not kayit_v.is_empty():
 			for b in kayit_v["b"]:
 				if b["tip"] == "tarla" and b.get("ekin") is Dictionary: ekin_yenile(b)
+var _tik_asama := 0
+var _tak_tek := "--tektik" in OS.get_cmdline_user_args()
+var _asama_t := {}
+func _tik_devam():
+	var _a0 := Time.get_ticks_usec(); var _as := _tik_asama
+	_tik_devam_ic()
+	if _tak:
+		var ms: float = (Time.get_ticks_usec() - _a0) / 1000.0; var e: Array = _asama_t.get(_as, [0.0, 0.0, 0]); e[0] += ms; e[1] = max(e[1], ms); e[2] += 1; _asama_t[_as] = e
+		if Engine.get_process_frames() % 300 == 0: print("ASAMA ", _asama_t)
+func _tik_devam_ic():
+	if _tik_asama == 1:
+		traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle()
+		_tik_asama = 2
+	elif _tik_asama == 2:
+		insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
+		if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
+		etkinlik_adim()
+		_tik_asama = 3
+	elif _tik_asama == 3:
+		if _oto_say >= 3: _oto_say = 0; _oto_uretim_sonra = true; oto_topla(); _oto_uretim_sonra = false; _tik_asama = 4
+		else: _tik_asama = 0
+	elif _tik_asama == 4:
+		hesapla(); oto_uretim(); _oto_dukkan()
+		_tik_asama = 0
 func _process_devam(dt: float):
 	for i in inekler:
 		i.bekle -= dt
