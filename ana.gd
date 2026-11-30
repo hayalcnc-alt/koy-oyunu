@@ -103,7 +103,9 @@ func web_kaydi_ciz(ad: String):
 			var pr := a_.substr(10).split(",")
 			for b in v["b"]:
 				if b["tip"] == pr[0] and b.get("insa") == null:
-					b["tip"] = pr[1]; b["lv"] = int(pr[2]) if pr.size() > 2 else 1; hedef_arg = Vector3(int(b["x"]) + 0.5 - YARI, 0, int(b["z"]) + 0.5 - YARI); print("TIPTEST ", b["x"], ",", b["z"]); break
+					b["tip"] = pr[1]; b["lv"] = int(pr[2]) if pr.size() > 2 else 1
+					if pr.size() > 3 and pr[3] == "gocebe": b["gocebe"] = true
+					hedef_arg = Vector3(int(b["x"]) + 0.5 - YARI, 0, int(b["z"]) + 0.5 - YARI); print("TIPTEST ", b["x"], ",", b["z"]); break
 	_dunya_yukselt(v)
 	# web'de sis kapalı (SIS_KAPALI): bütün ada açık, keşfedilecek kapalı bölge yok
 	var ac_ := []; ac_.resize(SN_ * SN_); ac_.fill(1); v["ac"] = ac_; v["kasif"] = null
@@ -232,6 +234,7 @@ func web_kaydi_ciz(ad: String):
 		if tip == "mezarlik2": model = "mezarlik"
 		if tip == "bahce" and int(b.get("lv", 1)) >= 3: model = "bahce3"  # web model(): bahçe seviye 3 ayrı model
 		if tip == "cadir": model = "karacadir"  # web: çadır binası karaçadır modeli
+		if tip == "ambar" and b.get("gocebe", false) == true: model = "yukyeri"  # web: göçebe ambarı = çadır altında yük
 		if tip in ["lamba", "teras"]:
 			var bx: int = BOY.get(tip, 1)
 			var _t4 := Time.get_ticks_usec()
@@ -3206,6 +3209,7 @@ func bina_ciz_tek(b: Dictionary):
 	if tip == "mezarlik2": model = "mezarlik"
 	if tip == "bahce" and int(b.get("lv", 1)) >= 3: model = "bahce3"
 	if tip == "cadir": model = "karacadir"
+	if tip == "ambar" and b.get("gocebe", false) == true: model = "yukyeri"
 	if not model_var(model): return
 	bina_koy_dunya(model, m, int(b.get("rot", 0)), int(b["id"])); bina_gorunum(b)
 	if b.get("insa") != null and int(b["insa"].get("hedef", 1)) == 1: return
@@ -6141,6 +6145,11 @@ func bildir(yazi: String):
 		_bildirim.add_theme_stylebox_override("normal", ts); _bildirim.set_anchors_preset(Control.PRESET_TOP_WIDE); _bildirim.offset_top = 300; _bildirim.offset_left = 70; _bildirim.offset_right = -70; _bildirim.mouse_filter = Control.MOUSE_FILTER_IGNORE; _bildirim.z_index = 45
 		_bildirim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _bildirim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _kok_cl.add_child(_bildirim)
 	_bildirim.text = yazi; _bildirim.visible = true; _bildirim.modulate.a = 1.0
+	# web #toast: üstten 64px (×2), yazı kadar geniş (en çok ekranın %92'si), ortada, düğmelerin üstünde (z 25)
+	var vw := get_viewport().get_visible_rect().size.x
+	var fw: float = _bildirim.get_theme_font("font").get_string_size(yazi, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 68.0
+	var gen: float = min(fw, vw * 0.92)
+	_bildirim.offset_top = 128; _bildirim.offset_left = (vw - gen) / 2.0; _bildirim.offset_right = -(vw - gen) / 2.0; _bildirim.z_index = 25
 	var tw := create_tween(); tw.tween_interval(2.4); tw.tween_property(_bildirim, "modulate:a", 0.0, 0.4)
 func ust_guncelle():
 	if ust_etiket == null: return
@@ -8276,7 +8285,10 @@ func cadir_kontrol():
 		if b["tip"] == "cadir": c = b; break
 	if c == null: return
 	if not kayit_v["b"].any(func(b): return (b["tip"] == "ev" or b["tip"] == "teras") and b.get("insa") == null): return
-	karo_isle(c, false); bina_kaldir_dunya(c); kayit_v["b"].erase(c); _say_k = []; hesapla(); kayit_v["gocebe"] = false; kayit_yaz_koy(); ses("gorev")
+	karo_isle(c, false); bina_kaldir_dunya(c); kayit_v["b"].erase(c); _say_k = []; hesapla(); kayit_v["gocebe"] = false
+	for a in kayit_v["b"]:
+		if a["tip"] == "ambar" and a.get("gocebe", false) == true: a["gocebe"] = false; bina_kaldir_dunya(a); bina_ciz_tek(a)
+	kayit_yaz_koy(); ses("gorev")
 	gazete("🏠 Göçebe aile çadırını topladı, ilk evine taşındı. Artık burası onların yurdu.")
 	get_tree().create_timer(0.5).timeout.connect(func(): modal_ac("İlk ev!", ["Aile çadırını topladı, yeni evine taşındı. Artık burası yurdumuz.", "Yükler de çadır altından çıkıp yeni ambara kondu. Ev büyüdükçe ve yeni evler kurdukça akrabalar gelip yerleşecek, nüfus artacak."], [["Hayırlı olsun!", func(): pass]], "ilk_ev"))
 
