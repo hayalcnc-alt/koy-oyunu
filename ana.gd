@@ -6613,6 +6613,21 @@ func _process_ic(dt):
 		_ileri += dt * (_hizli - 1.0)
 		if Engine.get_process_frames() % 600 == 0 and not kayit_v.is_empty():
 			print("UZUN kare %d gun %.2f dugum %d nesne %d bellek %.0fMB kayit %dKB bina %d nufus %d baloncuk %d ucan %d" % [Engine.get_process_frames(), gun_kesir(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, JSON.stringify(kayit_v).length() / 1024, kayit_v["b"].size(), (kayit_v.get("nufus", []) as Array).size(), _balonlar.size() + _kumeler.size(), _ucanlar.size()])
+			if "--bellek" in OS.get_cmdline_user_args():
+				var d := {"kaynak": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), "yetim": Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), "vbel": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0}
+				for k in ["_ekin", "dokunuslar", "_pc", "_pm_dizi", "_binek_s", "_at_mat", "_dolu", "ev_hayat", "parca_kirli_l", "ekin_p_kirli", "_alet", "yaprak_mt", "_birlesik", "_onbellek", "_malz", "_dis_ornek", "_doku", "_duz", "tarla_kap", "tarla_as", "_oto_sira", "durum", "_ev_kb", "gelen_k", "_meydan_c", "_sofra_mt", "_cz_rota", "_ses_tampon", "rehber_sus", "agac_rezerve", "_yk", "_izin_m", "_olta_mt", "_model_var", "insa_isci", "bicerler", "sandallar", "_bah_map", "devrilen", "camasirlar", "nakliye_is", "_ti_grup", "lamba_isiklar", "saticilar", "kepenkler", "leylekler"]:
+					var v = get(k)
+					if v is Dictionary or v is Array: d[k] = v.size()
+				print("BELLEK ", d)
+				var say := {}
+				for c in get_children():
+					var key := c.get_class() + ":" + str(c.name).left(12).rstrip("0123456789@")
+					var n: int = c.get_child_count()
+					var e: Array = say.get(key, [0, 0]); e[0] += 1; e[1] += n; say[key] = e
+				print("COCUK ", say)
+				var alt := {}
+				for c in get_children(): alt[str(c.get_instance_id())] = [str(c.name), c.get_child_count(), c.find_children("*", "", true, false).size()]
+				print("ALT ", JSON.stringify(alt))
 	if _kam_kay != null:
 		# web kamGuncelle: hedefe yumuşak kayma (k = 1 - 0,0001^dt)
 		hedef = hedef.lerp(_kam_kay, 1.0 - pow(0.0001, dt)); kamera_guncelle()
