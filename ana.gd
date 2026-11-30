@@ -2989,8 +2989,9 @@ func insa_kart(tip: String, bb: Dictionary) -> Control:
 			var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 3); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if r in ["altin", "odun", "tas"]:
 				var ik := TextureRect.new(); ik.texture = load("res://ikon/%s.svg" % r); ik.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ik.custom_minimum_size = Vector2(24, 24); ik.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ik.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(ik)
-			var l := Label.new(); l.text = kisalt(float(c[r])) + ("" if r in ["altin", "odun", "tas"] else " " + urun_ad(r).to_lower()); l.add_theme_font_size_override("font_size", 21)
-			l.add_theme_color_override("font_color", Color.html("#4a3218") if float(kayit_v["res"].get(r, 0)) >= float(c[r]) else Color.html("#a43a2a")); l.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(l); km.add_child(h)
+			else: h.add_child(urun_ikon(r, 24))  # web maliyetHTML: ambardaki malzeme de ikon + sayı
+			var l := Label.new(); l.text = kisalt(float(c[r])); l.add_theme_font_size_override("font_size", 21)
+			l.add_theme_color_override("font_color", Color.html("#4a3218") if sahip(r) >= float(c[r]) else Color.html("#a43a2a")); l.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(l); km.add_child(h)
 		if tip == "tarla":
 			var tl := Label.new(); tl.text = "%d/%d" % [sayi("tarla"), max_tarla()]; tl.add_theme_font_size_override("font_size", 19); tl.modulate = Color(1, 1, 1, 0.7); tl.add_theme_color_override("font_color", Color.html("#4a3218")); km.add_child(tl)
 	var tp := tip
@@ -5941,21 +5942,22 @@ func ses(ad: String):
 func ayar_ac():
 	var ses_acik: bool = kayit_v.get("ses") != false
 	modal_ac("Köy Ayarları", [
-		"Kamera: tek parmakla kaydır, iki parmakla yakınlaştır ve döndür.",
-		"Tarla: boş tarlaya dokun, ekin seç. Olgunlaşınca dokun, hepsi biçilir.",
-		"Hayvanlar ve üretim: binaya dokun, ne yapılacağını seç; hazır olunca topla.",
-		"Siparişler: Siparişler düğmesinden teslim et, altın ve tecrübe kazan."], [
-		["Ses: " + ("açık" if ses_acik else "kapalı"), func(): kayit_v["ses"] = not ses_acik; kayit_yaz_koy(); ayar_ac(), true],
+		"Kamera: Tek parmakla kaydır, iki parmakla yakınlaştır ve döndür.",
+		"Tarla: Boş tarlaya dokun, ekin seç. Olgunlaşınca dokun, hepsi biçilir.",
+		"Hayvanlar: Ahıra/kümese dokun, besle; ürün hazır olunca tekrar dokun.",
+		"Üretim: Değirmen, fırın, mandıraya dokunup ne yapılacağını seç.",
+		"Siparişler: Siparişler düğmesinden siparişleri teslim et, altın ve tecrübe kazan."], [
+		["Ses açık" if ses_acik else "Ses kapalı", func(): kayit_v["ses"] = not ses_acik; kayit_yaz_koy(); ayar_ac(), true],
 		["Köyün adı", func(): ad_sor(), true],
-		["Ürünleri " + ("köylüler toplasın (açık)" if kayit_v.get("otoTopla") != false else "ben toplarım (kapalı)"), func():
+		["Hesap ve yedek", func(): modal_ac("Hesap ve yedek", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılır."], [["Tamam", func(): pass]]), true],
+		["Grafik kalitesi", func(): kalite_menu(), true],
+		["Ürünleri köylüler toplasın" if kayit_v.get("otoTopla") != false else "Ürünleri ben toplarım", func():
 			kayit_v["otoTopla"] = kayit_v.get("otoTopla") == false; kayit_yaz_koy()
 			bildir("Hazır ürünleri artık köylüler toplayıp ambara taşıyacak" if kayit_v["otoTopla"] else "Hazır ürünleri sen toplayacaksın"), true],
+		["Dereyi taşı", func(): dere_ciz_basla()],
 		["Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
 			kayit_v["rehberKapali"] = not (kayit_v.get("rehberKapali", false) == true); kayit_yaz_koy(); rehber_guncelle(), true],
-		["Grafik kalitesi", func(): kalite_menu(), true],
-		["Dereyi taşı", func(): dere_ciz_basla()],
-		["Kamerayı ortala", func(): hedef = Vector3.ZERO; mesafe = 17.0; kamera_guncelle(), true],
-		["Köy kodu ve bulut yedeği", func(): modal_ac("Köy kodu", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılabiliyor."], [["Tamam", func(): pass]]), true],
+		["Kamerayı ortala", func(): ortala(), true],
 		["Kapat", func(): pass]])
 func ad_sor():
 	var p := PanelContainer.new(); p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(600, 0); p.grow_horizontal = Control.GROW_DIRECTION_BOTH; p.grow_vertical = Control.GROW_DIRECTION_BOTH; p.z_index = 50
@@ -6835,6 +6837,10 @@ func _process_devam2(dt: float):
 					else: tasi_basla(b); hayalet_tasi(Vector2i(63, 62)); yerlestir_onay(); print("TASI ", b["x"], ",", b["z"], " karo ", karo_bina.get(62 * WN + 63) == b)
 	if kare == 12 and OS.get_cmdline_user_args().has("--insapanel"): insa_ac()
 	if kare == 12 and OS.get_cmdline_user_args().has("--ayar"): ayar_ac()
+	if kare == 30 and OS.get_cmdline_user_args().has("--ekimpanel"):
+		for b in kayit_v["b"]:
+			if b["tip"] == "tarla" and b.get("insa") == null: b["ekin"] = null; ekin_yenile(b); ekim_ac(b); break
+	if kare == 30 and OS.get_cmdline_user_args().has("--gocpanel"): goc_pencere()
 	if kare == 15 and OS.get_cmdline_user_args().has("--uctest"): uc_test()
 	if kare > 20 and not _olaytik and OS.get_cmdline_user_args().has("--olaytik") and not sahne.is_empty() and sahne["faz"] == "bekle": _olaytik = true; sahne_tikla()
 	if kare == 12 and OS.get_cmdline_user_args().has("--eksik"): eksik_goster({"altin": 999999, "odun": 5, "alet": 999999, "peynir": 99999}, "Seviye 4 için")
