@@ -3757,6 +3757,7 @@ var _kuyu_imza := -1
 var _kuyu_yakin := {}
 var _hesap_k := []
 var _ev_kb := {}
+var _hs_tur := {}
 func hesapla(cevrimdisi := false) -> Dictionary:
 	# aynı karede ikinci kez çağrılırsa (pasif + oto_topla) yeniden hesaplama
 	var hk := [Engine.get_process_frames(), kayit_v["b"].size(), cevrimdisi]
@@ -3764,13 +3765,19 @@ func hesapla(cevrimdisi := false) -> Dictionary:
 	_hesap_k = hk
 	durum.clear()
 	# tek geçişte kuyular, evler ve kale; evin kuyu bonusu kuyular/ev yeri değişmedikçe önbellekten (büyük köyde ~6 ms → ~1 ms; formül aynı)
-	var kuyular := []; var evler := []; var kale := 0
+	var kuyular := []; var evler := []; var kale := 0; var iscili := []
 	for b in kayit_v["b"]:
-		if b.get("insa") != null: continue
 		var bt: String = b["tip"]
-		if bt == "kuyu": kuyular.append(b)
-		elif bt == "kale": kale += 1
-		elif ev_mi(bt): evler.append(b)
+		var tur: int = _hs_tur.get(bt, -1)
+		if tur < 0:
+			tur = 1 if bt == "kuyu" else (2 if bt == "kale" else (3 if ev_mi(bt) else 0))
+			if BINA_BILGI.get(bt, {}).get("isci", false): tur += 8
+			if not BINA_BILGI.is_empty(): _hs_tur[bt] = tur
+		if tur >= 8: iscili.append(b)  # işçili binalar yapımdakiler dahil (eskisi gibi)
+		if (tur & 7) == 0 or b.get("insa") != null: continue
+		if (tur & 7) == 1: kuyular.append(b)
+		elif (tur & 7) == 2: kale += 1
+		else: evler.append(b)
 	# kuyuya en çok 2 kare uzaklıktaki karolar (bina_mesafe <= 2 ile aynı); kuyular değişmedikçe önbellekten
 	var kimza := kuyular.size(); for q in kuyular: kimza = kimza * 31 + int(q["x"]) * 7 + int(q["z"])
 	if kimza != _kuyu_imza:
@@ -3801,7 +3808,6 @@ func hesapla(cevrimdisi := false) -> Dictionary:
 	var ev_yer := yer; var nf := int(floor(nufus_say() * 0.45))
 	var kayip := int(kayit_v.get("kayip", 0) if kayit_v.get("kayip") != null else 0)
 	var is_gucu: int = max(0, max(yer, nf) - emekli_say(yer) - kayip); var kalan := is_gucu
-	var iscili: Array = kayit_v["b"].filter(func(b): return BINA_BILGI.get(b["tip"], {}).get("isci", false))
 	iscili.sort_custom(func(a, b): return int(a["id"]) < int(b["id"]))
 	var kul := 0
 	for b in iscili:
@@ -6571,7 +6577,7 @@ func _tik_ic():
 			_benzinlik_var = bina_var("benzinlik") or _bt_on
 			# saniyelik işler üç kareye yayılır (büyük köyde tek karede ~90 ms takılma yapıyordu); sıra ve sıklık aynı
 			_tik_asama = 1
-			if _tak_tek: _tik_devam(); _tik_devam()
+			if _tak_tek: _tik_devam(); _tik_devam(); _tik_devam()
 			if _halk_say == 4 and "--hedefac" in OS.get_cmdline_user_args() and _modal == null: hedef_ac()
 			if _halk_say == 1 and "--hayirtest" in OS.get_cmdline_user_args(): kayit_v["hayirYemek"] = {"gun": gun_no(), "bas": oyun_saati() - 0.05, "tur": "dugun"}
 			if _halk_say == 3 and "--isktest" in OS.get_cmdline_user_args():
@@ -6597,7 +6603,10 @@ func _tik_devam():
 		if Engine.get_process_frames() % 300 == 0: print("ASAMA ", _asama_t)
 func _tik_devam_ic():
 	if _tik_asama == 1:
-		traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim(); rehber_guncelle()
+		traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim()
+		_tik_asama = 5
+	elif _tik_asama == 5:
+		rehber_guncelle()  # rehber balonu (binaları birkaç kez tarar, büyük köyde 4–7 ms) kendi karesinde
 		_tik_asama = 2
 	elif _tik_asama == 2:
 		insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
