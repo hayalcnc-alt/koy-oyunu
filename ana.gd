@@ -47,6 +47,8 @@ var kayit_adi := "ornek"
 var hedef_arg := Vector3.ZERO
 
 func _ready():
+	for a_ in OS.get_cmdline_user_args():
+		if a_.begins_with("--hizli="): _hizli = float(a_.substr(8))
 	call_deferred("kalite_yukle")
 	for a_ in OS.get_cmdline_user_args():
 		if a_.begins_with("--binektest="): _bt_ad = a_.substr(12); _bt_on = true
@@ -3267,7 +3269,9 @@ func kayit_yaz_koy():
 var VERI := {}
 var tarla_kap := {}   # bina id -> Node3D (ekin görseli)
 var tarla_as := {}    # bina id -> aşama
-func simdi_ms() -> float: return Time.get_unix_time_from_system() * 1000.0
+var _hizli := 1.0  # --hizli=K ile _ready'de kurulur
+var _ileri := 0.0  # yalnız test (--hizli=K): oyun saatini K kat hızlı ilerletir
+func simdi_ms() -> float: return (Time.get_unix_time_from_system() + _ileri) * 1000.0
 func ekin_asama(b: Dictionary) -> int:
 	var e = b.get("ekin")
 	if not e is Dictionary: return -1
@@ -6547,7 +6551,7 @@ func hale_kur():
 func oyun_saati() -> float:
 	# web gunAn ile aynı: gerçek saate bağlı, gündüz daha uzun sürer
 	if saat_arg >= 0: return saat_arg
-	var p := fmod(Time.get_unix_time_from_system() + 9 * SAAT_SN, GUN_SN) / GUN_SN
+	var p := fmod(Time.get_unix_time_from_system() + _ileri + 9 * SAAT_SN, GUN_SN) / GUN_SN
 	var h := 6 + 14 * p / GUNDUZ_PAY if p < GUNDUZ_PAY else 20 + 10 * (p - GUNDUZ_PAY) / (1 - GUNDUZ_PAY)
 	return fmod(h, 24.0)
 
@@ -6605,6 +6609,10 @@ func _process(dt):
 	_process_ic(dt)
 func _process_ic(dt):
 	kalite_adim(dt)
+	if _hizli > 1.0:
+		_ileri += dt * (_hizli - 1.0)
+		if Engine.get_process_frames() % 600 == 0 and not kayit_v.is_empty():
+			print("UZUN kare %d gun %.2f dugum %d nesne %d bellek %.0fMB kayit %dKB bina %d nufus %d baloncuk %d ucan %d" % [Engine.get_process_frames(), gun_kesir(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, JSON.stringify(kayit_v).length() / 1024, kayit_v["b"].size(), (kayit_v.get("nufus", []) as Array).size(), _balonlar.size() + _kumeler.size(), _ucanlar.size()])
 	if _kam_kay != null:
 		# web kamGuncelle: hedefe yumuşak kayma (k = 1 - 0,0001^dt)
 		hedef = hedef.lerp(_kam_kay, 1.0 - pow(0.0001, dt)); kamera_guncelle()
@@ -7935,7 +7943,7 @@ func uc_test():
 	koylu_karti(koyluler[0]); await _bekle(); _bas("Takip et"); await _bekle(); print("UC takip=", takip_k != null); takip_k = null
 	# 8 plan yolları
 	plan_ac(); await _bekle(); var y0: int = kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size()
-	_bas("Yolları yaptır") or _bas("🛣️ Asfalt yolları"); await _bekle(); print("UC plan yol +", kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size() - y0)
+	_bas("Asfalt yolları yaptır" if kasaba_mi() else "Yolları yaptır"); await _bekle(); print("UC plan yol +", kayit_v["b"].filter(func(b): return b["tip"] in ["yol", "asfalt"]).size() - y0)
 	# 9 ekim: boş tarla yap ve ek
 	var t = null
 	for b in kayit_v["b"]:
