@@ -1725,6 +1725,7 @@ var parca_idler := {}   # Vector2i -> {id: true}
 var bina_parca := {}    # id -> Vector2i
 var parca_kirli_l := {}
 var parca_mi := {}      # Vector2i -> MeshInstance3D
+var parca_duz := {}     # Vector2i -> MeshInstance3D (tarla/bahçe/park gibi düz binalar; uzakta da çizilir)
 var _toplu_kapali := "--toplukapali" in OS.get_cmdline_user_args()
 func parca_ekle(id: int, poz: Vector3):
 	var k := Vector2i(int(floor(poz.x + YARI)) >> 3, int(floor(poz.z + YARI)) >> 3)
@@ -1752,10 +1753,15 @@ func parca_guncelle():
 func parca_kur(k: Vector2i):
 	if parca_mi.has(k) and is_instance_valid(parca_mi[k]): parca_mi[k].queue_free()
 	parca_mi.erase(k)
-	var gruplar := {}; var mats := {}
+	if parca_duz.has(k) and is_instance_valid(parca_duz[k]): parca_duz[k].queue_free()
+	parca_duz.erase(k)
+	var gruplar := {}; var mats := {}; var gruplar_d := {}; var mats_d := {}; var kutular := []
+	var tipler := _id_tip()
 	for id in parca_idler.get(k, {}):
 		var d = bina_dugum.get(id)
 		if d == null or not is_instance_valid(d.kok): continue
+		var tip_: String = tipler.get(int(id), "")
+		var duz_: bool = tip_ in LOD_DUZ
 		var s: Node3D = d.s
 		var ek: int = d.kok.get_child_count() - (1 if d.kok.has_node("sus") else 0)
 		var uygun: bool = not d.get("ad", "") in TOPLU_DISI and ek == 1 and abs(s.scale.y - float(d.o)) < 0.001
@@ -1771,23 +1777,35 @@ func parca_kur(k: Vector2i):
 			continue
 		s.visible = false
 		for m in sus_m: m.visible = false
+		var g_: Dictionary = gruplar_d if duz_ else gruplar; var mt_: Dictionary = mats_d if duz_ else mats
+		var kb := AABB(); var ilk := true; var renk_l := []
 		for m in s.find_children("*", "MeshInstance3D", true, false) + sus_m:
 			var mi: MeshInstance3D = m; var me: Mesh = mi.mesh
 			if me == null: continue
 			var tr: Transform3D = mi.global_transform
+			var ab: AABB = tr * me.get_aabb()
+			if ilk: kb = ab; ilk = false
+			else: kb = kb.merge(ab)
 			for i in me.get_surface_count():
 				var mt: Material = mi.get_surface_override_material(i)
 				if mt == null: mt = mi.material_override
 				if mt == null: mt = me.surface_get_material(i)
+				if mt is BaseMaterial3D: renk_l.append([(mt as BaseMaterial3D).albedo_color, ab.get_center().y, (me as ArrayMesh).surface_get_array_len(i) if me is ArrayMesh else 24])
 				var gk := "%d_%d" % [mt.get_instance_id() if mt else 0, (me as ArrayMesh).surface_get_format(i) if me is ArrayMesh else -1]
-				if not gruplar.has(gk):
-					var st := SurfaceTool.new(); gruplar[gk] = st; mats[gk] = mt
-				(gruplar[gk] as SurfaceTool).append_from(me, i, tr)
-	if gruplar.is_empty(): return
-	var am := ArrayMesh.new()
-	for gk in gruplar:
-		var st: SurfaceTool = gruplar[gk]; st.commit(am); am.surface_set_material(am.get_surface_count() - 1, mats[gk])
-	var pm := MeshInstance3D.new(); pm.mesh = am; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON; add_child(pm); parca_mi[k] = pm
+				if not g_.has(gk):
+					var st := SurfaceTool.new(); g_[gk] = st; mt_[gk] = mt
+				(g_[gk] as SurfaceTool).append_from(me, i, tr)
+		if not duz_ and not tip_ in LOD_GIZLE and not ilk: kutular.append(_lod_kutu(kb, renk_l))
+	for ikisi in [[gruplar, mats, false], [gruplar_d, mats_d, true]]:
+		var gr_: Dictionary = ikisi[0]
+		if gr_.is_empty(): continue
+		var am := ArrayMesh.new()
+		for gk in gr_:
+			var st: SurfaceTool = gr_[gk]; st.commit(am); am.surface_set_material(am.get_surface_count() - 1, ikisi[1][gk])
+		var pm := MeshInstance3D.new(); pm.mesh = am; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON; add_child(pm)
+		if ikisi[2]: parca_duz[k] = pm
+		else: parca_mi[k] = pm; pm.set_meta("lod_kutu", kutular); pm.set_meta("lod_merkez", am.get_aabb().get_center())
+	_lod_t = 0.0
 # ekinler de parça başına malzemeye göre birleştirilir (her tarla görseli birkaç malzeme); aşama değişince yalnız o parça yeniden kurulur
 var ekin_p := {}        # Vector2i -> {id: true}
 var ekin_p_kirli := {}
@@ -6652,6 +6670,7 @@ func _process_ic(dt):
 		if _perf: _perf_t["tik1sn"] = float(_perf_t.get("tik1sn", 0)) + (Time.get_ticks_usec() - tk0) * 1.0
 	_process_devam(dt)
 	balon_konum()
+	lod_adim(dt)
 	_ucan_adim(dt)
 func _tik_olc():
 	var l := [["isik", gun_isigi], ["saat", saat_guncelle], ["koylu_ayarla", koylu_ayarla], ["yokken", yokken_gecen], ["isci_rapor", isci_rapor], ["dayi", dayi_adim], ["kazanc", koylu_kazanc.bind(1.0)],
@@ -8399,3 +8418,98 @@ func _yalin(t: String) -> String:
 	var i := 0
 	while i < t.length() and (t.unicode_at(i) >= 0x2190 or t[i] == " ") and not t[i] in ["⬆", "↔", "↻"]: i += 1
 	return t.substr(i)
+
+# --- web lodAdim/lodKur: 400'den çok binalı köyde kameraya 42 birimden uzak binalar tek renk gövde + çatı kutusu olur (0,35 sn'de bir);
+# düz binalar (LOD_DUZ) hep ayrıntılı, LOD_GIZLE uzakta hiç çizilmez. Godot'ta binalar 8×8 karelik parçalarda birleşik çizildiği için karar parça merkezine göre verilir.
+const LOD_R := 42.0
+const LOD_DUZ := ["imar_konut", "imar_carsi", "imar_sanayi", "tarla", "bahce", "park", "mezarlik", "meydan", "sera", "havuz", "iskele", "teras"]
+const LOD_GIZLE := ["lamba", "kuyu", "cit", "kovan", "duba"]
+var _lod_t := 0.0
+var _lod_g: MultiMeshInstance3D
+var _lod_c: MultiMeshInstance3D
+var _lod_acik := not "--lodkapali" in OS.get_cmdline_user_args()
+var _id_tip_k := -1
+var _id_tip_d := {}
+func _id_tip() -> Dictionary:
+	var bl: Array = kayit_v.get("b", [])
+	if _id_tip_k != bl.size() or _id_tip_d.is_empty():
+		_id_tip_d = {}; _id_tip_k = bl.size()
+		for b in bl: _id_tip_d[int(b["id"])] = str(b["tip"])
+	return _id_tip_d
+func _lod_kutu(kb: AABB, renk_l: Array) -> Array:
+	# web lodBilgi: taban üstündeki kutu, alt %62'nin ortalama rengi gövde, üstü çatı
+	var taban := kb.position.y; var h: float = max(0.04, kb.end.y - max(0.0, taban)); var esik := taban + h * 0.62
+	var alt := Vector4.ZERO; var ust := Vector4.ZERO
+	for r in renk_l:
+		var c: Color = r[0]; var w := float(max(1, int(r[2])))
+		if float(r[1]) > esik: ust += Vector4(c.r * w, c.g * w, c.b * w, w)
+		else: alt += Vector4(c.r * w, c.g * w, c.b * w, w)
+	var ca := Color(alt.x / alt.w, alt.y / alt.w, alt.z / alt.w) if alt.w > 0 else (Color(ust.x / ust.w, ust.y / ust.w, ust.z / ust.w) if ust.w > 0 else Color(0.6, 0.6, 0.6))
+	var cu := Color(ust.x / ust.w, ust.y / ust.w, ust.z / ust.w) if ust.w > 0 else ca
+	var c := kb.get_center()
+	return [Vector3(c.x, max(0.0, taban), c.z), max(0.05, kb.size.x * 0.9), max(0.05, kb.size.z * 0.9), h, ca, cu]
+func lod_adim(dt: float):
+	_lod_t -= dt
+	if _lod_t > 0: return
+	_lod_t = 0.35
+	if kayit_v.is_empty(): return
+	var buyuk: bool = _lod_acik and kayit_v["b"].size() > 400
+	if not buyuk and _lod_g == null: return
+	var cp := kamera.global_position; var kutular := []
+	var sec_k = null
+	if secili_b != null and bilgi_panel.visible: sec_k = Vector2i(int(secili_b["x"]) >> 3, int(secili_b["z"]) >> 3)
+	for k in parca_mi:
+		var pm = parca_mi[k]
+		if not is_instance_valid(pm): continue
+		var uzak: bool = buyuk and k != sec_k and (pm.get_meta("lod_merkez", Vector3.ZERO) as Vector3).distance_to(cp) > LOD_R
+		if pm.visible == uzak: pm.visible = not uzak
+		if uzak: kutular.append_array(pm.get_meta("lod_kutu", []))
+	# parçaya katılmayan (hareketli/özel) binalar tek tek: web gibi bütün bina grubu gizlenir, yerine kutu
+	var tipler := _id_tip(); var sec_id := int(secili_b["id"]) if secili_b != null and bilgi_panel.visible else -1
+	for id in bina_dugum:
+		var d = bina_dugum[id]
+		if not is_instance_valid(d.kok): continue
+		var s_: Node3D = d.s
+		if not is_instance_valid(s_) or not s_.visible and not d.has("lod_gizli"): continue  # parçaya katılmış
+		var tp: String = tipler.get(int(id), "")
+		if tp in LOD_DUZ or tp == "": continue
+		var uzak: bool = buyuk and int(id) != sec_id and (d.kok as Node3D).global_position.distance_to(cp) > LOD_R
+		if uzak:
+			if not d.has("lod_k"):
+				var kb := AABB(); var ilk := true; var renk_l := []
+				for m in s_.find_children("*", "MeshInstance3D", true, false):
+					var mi: MeshInstance3D = m
+					if mi.mesh == null: continue
+					var ab: AABB = mi.global_transform * mi.mesh.get_aabb()
+					if ilk: kb = ab; ilk = false
+					else: kb = kb.merge(ab)
+					for i in mi.mesh.get_surface_count():
+						var mt: Material = mi.get_surface_override_material(i)
+						if mt == null: mt = mi.material_override
+						if mt == null: mt = mi.mesh.surface_get_material(i)
+						if mt is BaseMaterial3D: renk_l.append([(mt as BaseMaterial3D).albedo_color, ab.get_center().y, 24])
+				d["lod_k"] = [] if ilk or tp in LOD_GIZLE else [_lod_kutu(kb, renk_l)]
+			if d.kok.visible: d.kok.visible = false; d["lod_gizli"] = true
+			kutular.append_array(d["lod_k"])
+		elif d.has("lod_gizli"):
+			d.kok.visible = true; d.erase("lod_gizli")
+	if _lod_g == null:
+		if kutular.is_empty(): return
+		var bm := BoxMesh.new(); bm.size = Vector3.ONE
+		var mt := StandardMaterial3D.new(); mt.roughness = 0.92; mt.vertex_color_use_as_albedo = true
+		for i in 2:
+			var mi := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = bm
+			mi.multimesh = mm; mi.material_override = mt; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON; add_child(mi)
+			if i == 0: _lod_g = mi
+			else: _lod_c = mi
+	var n := kutular.size()
+	for mi in [_lod_g, _lod_c]:
+		var mm: MultiMesh = mi.multimesh
+		if mm.instance_count < n: mm.instance_count = int(ceil(n * 1.3)) + 16
+		mm.visible_instance_count = n
+	for i in n:
+		var q: Array = kutular[i]; var p: Vector3 = q[0]; var sx: float = q[1]; var sz: float = q[2]; var h: float = q[3]
+		_lod_g.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sx, h * 0.68, sz)), p + Vector3(0, h * 0.34, 0)))
+		_lod_g.multimesh.set_instance_color(i, q[4])
+		_lod_c.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(sx * 1.04, h * 0.32, sz * 1.04)), p + Vector3(0, h * 0.68 + h * 0.16, 0)))
+		_lod_c.multimesh.set_instance_color(i, q[5])
