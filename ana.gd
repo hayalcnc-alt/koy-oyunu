@@ -1333,7 +1333,15 @@ func cocuk_kisiler() -> Array:
 func cocuk_ayarla():
 	# 1 sn'de bir: çocuk listesi ve binalar
 	var gece: bool = _etk.get("tur", "") in ["uyku", "ates"]
-	var ck := cocuk_kisiler(); var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
+	var ck := cocuk_kisiler()
+	# evler, parklar ve okul/lise/meydan tek geçişte (büyük köyde üç ayrı tarama ~5 ms tutuyordu); sıra aynı
+	var evler := []; var parklar := []; var bul := {"okul": null, "lise": null, "meydan": null}
+	for q in kayit_v["b"]:
+		if q.get("insa") != null: continue
+		var qt: String = q["tip"]
+		if ev_mi(qt): evler.append(q)
+		elif qt == "park": parklar.append(q)
+		elif bul.has(qt) and bul[qt] == null: bul[qt] = q
 	var istenen: int = 0 if gece or evler.is_empty() else ck.size()
 	while cocuklar.size() > istenen: cocuklar.pop_back().gr.queue_free()
 	for i in istenen:
@@ -1351,11 +1359,7 @@ func cocuk_ayarla():
 			if i < cocuklar.size(): cocuklar[i].gr.queue_free(); cocuklar[i] = c
 			else: cocuklar.append(c)
 		cocuklar[i].gr.scale = Vector3.ONE * olcek
-	_cocuk_b = {"evler": evler, "park": kayit_v["b"].filter(func(q): return q["tip"] == "park" and q.get("insa") == null), "okul": null, "lise": null, "meydan": null}
-	for q in kayit_v["b"]:
-		if q.get("insa") != null: continue
-		for t in ["okul", "lise", "meydan"]:
-			if q["tip"] == t and _cocuk_b[t] == null: _cocuk_b[t] = q
+	_cocuk_b = {"evler": evler, "park": parklar, "okul": bul["okul"], "lise": bul["lise"], "meydan": bul["meydan"]}
 func cocuk_adim(dt: float):
 	if cocuklar.is_empty() or _cocuk_b.is_empty(): return
 	var h := oyun_saati(); var tt := simdi_ms() / 1000.0
@@ -6586,6 +6590,11 @@ func _tik_devam_ic():
 		hesapla(); oto_uretim(); _oto_dukkan()
 		_tik_asama = 0
 func _process_devam(dt: float):
+	var _h0 := Time.get_ticks_usec()
+	_process_devam_hayvan(dt)
+	if _perf: _perf_t["Zhayvan"] = float(_perf_t.get("Zhayvan", 0)) + (Time.get_ticks_usec() - _h0)
+	_process_devam2(dt)
+func _process_devam_hayvan(dt: float):
 	for i in inekler:
 		i.bekle -= dt
 		var d: Node3D = i.d
@@ -6611,10 +6620,12 @@ func _process_devam(dt: float):
 			d.rotation.y = lerp_angle(d.rotation.y, atan2(fark.x, fark.z), dt * 4)
 		else:
 			h.h = Vector3(randf_range(-0.55, 0.55), 0.04, randf_range(-0.1, 0.9)); h.bekle = 1.5 + randf() * 4
+func _process_devam2(dt: float):
 	if _perf:
 		var t0 := Time.get_ticks_usec()
 		koylu_adim(dt); var t1 := Time.get_ticks_usec(); tarlaci_adim(dt); makine_adim(dt); bicer_adim(dt); var t2 := Time.get_ticks_usec()
-		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); ev_hayat_adim(dt); yagis_adim(dt); parca_guncelle(); ekin_parca_guncelle(); var t4 := Time.get_ticks_usec()
+		traktor_park_gor(); at_ciftligi_adim(dt); sandal_adim(dt); imam_adim(dt); var t3 := Time.get_ticks_usec(); cocuk_adim(dt); var u1 := Time.get_ticks_usec(); ev_hayat_adim(dt); var u2 := Time.get_ticks_usec(); yagis_adim(dt); var u3 := Time.get_ticks_usec(); parca_guncelle(); var u4 := Time.get_ticks_usec(); ekin_parca_guncelle(); var t4 := Time.get_ticks_usec()
+		for x in [["Zcocuk", u1 - t3], ["Zev", u2 - u1], ["Zyagis", u3 - u2], ["Zparca", u4 - u3], ["Zekin", t4 - u4]]: _perf_t[x[0]] = float(_perf_t.get(x[0], 0)) + x[1]
 		for x in [["koylu", t1 - t0], ["tarla", t2 - t1], ["diger", t3 - t2], ["cocukev", t4 - t3]]: _perf_t[x[0]] = float(_perf_t.get(x[0], 0)) + x[1]
 		_perf_n += 1
 		if _perf_n % (30 if DisplayServer.get_name() != "headless" else 300) == 0:
