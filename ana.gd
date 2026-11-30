@@ -3525,6 +3525,11 @@ var _oto_say := 0
 func hazirla_hepsi():
 	for b in kayit_v.get("b", []): if b.get("insa") == null: bina_hazirla(b)
 var _ot_tur := {}
+var _rh_tl := []
+var _rh_tl_k := [-1]
+func _ot_tur_kur():
+	for t in BINA_BILGI.keys() + VERI["hayvan"].keys() + VERI["tarif"].keys() + VERI.get("agac", {}).keys() + VERI.get("topla", {}).keys() + ["ev"]:
+		_ot_tur[t] = 1 if VERI["hayvan"].has(t) else (2 if VERI["tarif"].has(t) else (3 if VERI.get("agac", {}).has(t) else (4 if VERI.get("topla", {}).has(t) else (5 if t == "ev" else 0))))
 func oto_topla():
 	var n_top := 0
 	for b in (kayit_v.get("b", []) if kayit_v.get("otoTopla") != false else []):
@@ -3536,9 +3541,7 @@ func oto_topla():
 		ekin_yenile(b)
 	if kayit_v.get("otoTopla") != false:
 		# bina türünün toplama çeşidi önbellekte (2.900 binalı köyde her binada beş sözlük araması ~7 ms tutuyordu); sıra ve kural aynı
-		if _ot_tur.is_empty():
-			for t in BINA_BILGI.keys() + VERI["hayvan"].keys() + VERI["tarif"].keys() + VERI.get("agac", {}).keys() + VERI.get("topla", {}).keys() + ["ev"]:
-				_ot_tur[t] = 1 if VERI["hayvan"].has(t) else (2 if VERI["tarif"].has(t) else (3 if VERI.get("agac", {}).has(t) else (4 if VERI.get("topla", {}).has(t) else (5 if t == "ev" else 0))))
+		if _ot_tur.is_empty(): _ot_tur_kur()
 		var ts := simdi_ms()
 		for b in kayit_v["b"]:
 			var tur: int = _ot_tur.get(b["tip"], 0)
@@ -3838,10 +3841,12 @@ func pasif_adim(dt: float, cevrimdisi := false):
 	kayit_v["res"]["tas"] = float(kayit_v["res"].get("tas", 0)) + float(h["tas"]) * dt
 	if cevrimdisi: return
 	# web pasifAdim: enerji ve turist geliri hazineye; belediye varsa vergi kasaya, bakım kasadan, kasa taşarsa hazineye
-	var m := muhasebe_carpan(); var diger := (enerji_geliri() + turist_geliri()) * m * dt / 60.0
+	# enerji geliri ve belediye gideri tek geçişte (aynı formül ve toplama sırası)
+	var eg := _enerji_gider()
+	var m := muhasebe_carpan(); var diger: float = (float(eg[0]) + turist_geliri()) * m * dt / 60.0
 	if not bina_var("belediye"):
 		kayit_v["res"]["altin"] = float(kayit_v["res"]["altin"]) + diger; return
-	var gelir := vergi_geliri() * float(vergi_kademe()["k"]) * m; var gider := belediye_gider()
+	var gelir := vergi_geliri() * float(vergi_kademe()["k"]) * m; var gider: float = eg[1]
 	kayit_v["kasa"] = float(kayit_v.get("kasa", 0) if kayit_v.get("kasa") != null else 0) + (gelir - gider) * dt / 60.0
 	var tavan: float = max(500.0, gelir * 5)
 	if float(kayit_v["kasa"]) > tavan:
@@ -3854,6 +3859,17 @@ const YETER_KAP := {"park": 2500, "kahvehane": 2000, "universite": 150000, "stad
 const VERGI := {"dusuk": {"ad": "Düşük", "k": 0.6, "m": 6}, "orta": {"ad": "Orta", "k": 1.0, "m": 0}, "yuksek": {"ad": "Yüksek", "k": 1.5, "m": -10}}
 func vergi_kademe() -> Dictionary: return VERGI.get(kayit_v.get("vergi", "orta") if kayit_v.get("vergi") != null else "orta", VERGI["orta"])
 func muhasebe_carpan() -> float: return 1.2 if bina_var("muhasebe") else 1.0
+func _enerji_gider() -> Array:
+	var g := 0.0; var gd := 0.0; var h := oyun_saati(); var gunduz := h > 6.5 and h < 19; var kis: float = mevsim()["kis"]
+	for b in kayit_v["b"]:
+		var bt: String = b["tip"]
+		if bt == "gunes":
+			if gunduz and b.get("insa") == null: g += 2 * int(b.get("lv", 1)) * (1 - kis * 0.6)
+		elif bt == "ruzgar":
+			if b.get("insa") == null: g += 3 * int(b.get("lv", 1))
+		elif HIZMET_KAP.has(bt) or bt == "park" or bt == "fenisleri":
+			if b.get("insa") == null: gd += 12.0 if bt == "hastane" else (6.0 if bt == "fenisleri" else 2.0)
+	return [g, gd]
 func enerji_geliri() -> float:
 	var g := 0.0; var h := oyun_saati(); var gunduz := h > 6.5 and h < 19; var kis: float = mevsim()["kis"]
 	for b in kayit_v["b"]:
@@ -5925,7 +5941,10 @@ func insa_git(tp: String):
 	insa_ac()
 func rehber_adaylar() -> Array:
 	var l := []; var t := simdi_ms()
-	var tl: Array = kayit_v["b"].filter(func(b): return b["tip"] == "tarla" and b.get("insa") == null)
+	# tarla listesi bina listesi değişmedikçe önbellekten (aynı süzgeç ve sıra)
+	_say_tazele()
+	if _rh_tl_k != _halk_k(): _rh_tl = kayit_v["b"].filter(func(b): return b["tip"] == "tarla" and b.get("insa") == null); _rh_tl_k = _halk_k()
+	var tl: Array = _rh_tl
 	# göçebe çadırıyla başlayan oba: kuyu → tarla → ilk ekim → ilk ev
 	if sayi("cadir") > 0:
 		if sayi("kuyu") == 0: l.append({"k": "g_kuyu", "m": "Su olmadan yerleşilmez. Çadırın yakınına bir kuyu kaz.", "d": "İnşa", "f": func(): insa_git("kuyu")})
@@ -5941,13 +5960,23 @@ func rehber_adaylar() -> Array:
 	if olgun.size() > 0: l.append({"k": "hasat", "m": "%d tarla hasada hazır! Topla, tecrübe kazan." % olgun.size(), "d": "Topla", "f": func(): hasat_hepsi(olgun)})
 	var sip: Array = kayit_v.get("siparis", []).filter(func(x): return yeter_hepsi(x["istek"]))
 	if sip.size() > 0: l.append({"k": "sip", "m": "%s siparişini teslim edebilirsin: +%d tecrübe, +%d altın." % [sip[0]["kim"], int(sip[0]["xp"]), int(sip[0]["altin"])], "d": "Siparişler", "f": siparis_ac})
+	if _ot_tur.is_empty(): _ot_tur_kur()
 	for b in kayit_v["b"]:
-		if b.get("insa") != null: continue
+		var tur: int = _ot_tur.get(b["tip"], 0)
+		if (tur != 1 and tur != 2) or b.get("insa") != null: continue  # yalnız atölye (tarif) ve hayvan binaları; sıra aynı
 		var bb = b
-		if VERI["tarif"].has(b["tip"]) and b.get("kuyruk", []).any(func(q): return float(q["bit"]) <= t):
-			l.append({"k": "ur%d" % int(b["id"]), "m": "%s ürünler hazır, al." % BINA_BILGI[b["tip"]]["ad"], "d": "Git", "f": func(): bina_odak(bb)}); break
-		if VERI["hayvan"].has(b["tip"]) and b.get("hayvan", []).any(func(h): return h.get("bit") != null and float(h["bit"]) <= t):
-			l.append({"k": "hy%d" % int(b["id"]), "m": "%s ürün hazır (süt, yumurta…), topla." % BINA_BILGI[b["tip"]]["ad"], "d": "Git", "f": func(): bina_odak(bb)}); break
+		if tur == 2:
+			var hazir := false
+			for q in b.get("kuyruk", []):
+				if float(q["bit"]) <= t: hazir = true; break
+			if hazir:
+				l.append({"k": "ur%d" % int(b["id"]), "m": "%s ürünler hazır, al." % BINA_BILGI[b["tip"]]["ad"], "d": "Git", "f": func(): bina_odak(bb)}); break
+		else:
+			var hazir := false
+			for h in b.get("hayvan", []):
+				if h.get("bit") != null and float(h["bit"]) <= t: hazir = true; break
+			if hazir:
+				l.append({"k": "hy%d" % int(b["id"]), "m": "%s ürün hazır (süt, yumurta…), topla." % BINA_BILGI[b["tip"]]["ad"], "d": "Git", "f": func(): bina_odak(bb)}); break
 	for b in kayit_v["b"]:
 		var bb = b
 		if VERI["hayvan"].has(b["tip"]) and b.get("insa") == null and b.get("hayvan", []).any(func(h): return h.get("bit") == null and not kayip_mi(h)) and sahip(VERI["hayvan"][b["tip"]]["yem"]) > 0:
