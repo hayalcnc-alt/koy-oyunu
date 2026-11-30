@@ -259,7 +259,7 @@ func web_kaydi_ciz(ad: String):
 	if _perf_yuk: _yo += "%s %d  " % ["dag", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	web_orman(t)
 	if ilk_ev != null and hedef_arg == Vector3.ZERO: hedef = ilk_ev
-	if _perf_yuk: _yo += "orman %d" % (Time.get_ticks_msec() - _yt); print("YUKLEME ", _yo, " ", _yk)
+	if _perf_yuk: _yo += "orman %d" % (Time.get_ticks_msec() - _yt); print("YUKLEME ", _yo, " ", _yk, " duz_onbellek ", _duz.size())
 
 const M32 := 0xFFFFFFFF
 
@@ -2539,13 +2539,18 @@ func sahne_yukle(ad: String) -> Node3D:
 		_onbellek[ad] = [doc, st]
 	var c = _onbellek[ad]
 	if _dis_ornek.has(ad): return (_dis_ornek[ad] as Node3D).duplicate()
+	var _a0 := Time.get_ticks_usec()
 	var sh: Node3D = c[0].generate_scene(c[1])
+	if _perf_yuk: _yk["gen"] = int(_yk.get("gen", 0)) + Time.get_ticks_usec() - _a0
 	# kullanıcının gönderdiği modeller kendi malzemeleriyle, bozmadan
 	if ad in DIS_MODEL:
 		# birleştirilmiş ağ bir kez hazırlanır, sonraki hayvanlar onu paylaşır (yüklemede yüzlerce hayvan için tekrar birleştirmiyoruz; model aynı)
 		birlestir(sh); _dis_ornek[ad] = sh.duplicate(); return sh
+	var _a1 := Time.get_ticks_usec()
 	if not ad in ["inek", "cam", "mese", "cali", "kaya"]: duz_golge(sh)
+	var _a2 := Time.get_ticks_usec()
 	renk_uygula(sh)
+	if _perf_yuk: _yk["duz"] = int(_yk.get("duz", 0)) + _a2 - _a1; _yk["renk"] = int(_yk.get("renk", 0)) + Time.get_ticks_usec() - _a2
 	return sh
 
 var _malz := {}
@@ -2575,11 +2580,13 @@ func duz_golge(n: Node):
 		var me: Mesh = m.mesh
 		if me == null: continue
 		if _duz.has(me): m.mesh = _duz[me]; continue
+		var _dm := Time.get_ticks_usec()
 		var yeni := ArrayMesh.new()
 		for i in me.get_surface_count():
 			var st := SurfaceTool.new(); st.create_from(me, i); st.deindex(); st.generate_normals()
 			st.set_material(me.surface_get_material(i)); st.commit(yeni)
 		_duz[me] = yeni; m.mesh = yeni
+		if _perf_yuk: _yk["duzyeni"] = int(_yk.get("duzyeni", 0)) + Time.get_ticks_usec() - _dm
 
 func renk_uygula(n: Node):
 	# Blender modellerinde renk, malzeme adında saklı: K_rrggbb
