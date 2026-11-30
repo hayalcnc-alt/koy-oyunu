@@ -2873,7 +2873,7 @@ func maliyet_yazi(cost: Dictionary) -> String:
 var aktif_kat := "koy"
 func max_lv(b: Dictionary) -> int:
 	if b["tip"] == "apartman" and kasaba_mi(): return 5
-	return int(BINA_BILGI.get(b["tip"], {}).get("maxlv", 1))
+	return int(BINA_BILGI.get(b["tip"], {}).get("maxlv", 3))  # web maxLv: tanımsızsa 3
 func kasaba_mi() -> bool: return kayit_v.get("kasaba", false) == true or nufus_say() >= KASABA_NUFUS
 func ilce_mi() -> bool: return kayit_v.get("ilce", false) == true or (kasaba_mi() and nufus_say() >= ILCE_NUFUS)
 func kat_binasi(kat: String, t: String) -> bool:
@@ -3320,20 +3320,24 @@ func ciftlik_eylem(b: Dictionary):
 		eylem_dugme("Çiti kaldır", func(): cit_kaldir(cd, bb2))
 	var bt_: Dictionary = b
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10)
-	for d in [["Yık", func(): yik_sor(bt_)], ["↔ Taşı", func(): tasi_basla(bt_)], ["↻ Döndür", func(): bina_dondur(bt_)]]:
-		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 25); bt.custom_minimum_size = Vector2(0, 64); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.pressed.connect(d[1]); hb.add_child(bt); web_stil(bt)
+	var yik_yok: bool = (b["tip"] == "ev" and sayi("ev") <= 1) or b["tip"] in ["ambar", "cadir"]
+	var bd: Dictionary = BINA_BILGI.get(b["tip"], {}); var donebilir: bool = not bd.get("su", false) and not bd.get("deniz", false) and not bd.get("dag", false) and b["tip"] != "bahce" and b.get("insa") == null
+	for d in [["Yık", func(): yik_sor(bt_)], ["↔ Taşı", func(): tasi_basla(bt_)], ["↻", func(): bina_dondur(bt_)]]:
+		if d[0] == "Yık" and yik_yok: continue
+		if d[0] == "↻" and not donebilir: continue
+		var bt := Button.new(); bt.text = d[0]; bt.add_theme_font_size_override("font_size", 25 if d[0] != "↻" else 30); bt.custom_minimum_size = Vector2(64 if d[0] == "↻" else 0, 76); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL if d[0] != "↻" else Control.SIZE_FILL; bt.pressed.connect(d[1]); hb.add_child(bt); web_stil(bt)
+	var ml_ := max_lv(b)
+	if b.get("insa") == null and int(b.get("lv", 1)) < ml_ and b["tip"] != "tarla":
+		var c := yuk_maliyet(b["tip"], int(b.get("lv", 1)) + 1); var bb := b
+		var yt := true
+		for k in c: if sahip(k) < float(c[k]): yt = false
+		hb.add_child(_seviye_dugme(int(b.get("lv", 1)) + 1, c, yt, func(): yukselt(bb)))
 	eylem_kutu.add_child(hb); hb.set_meta("yik_satir", true)
 	if b.get("insa") != null:
 		var ins: Dictionary = b["insa"]
 		var pb := ProgressBar.new(); pb.max_value = float(ins["top"]); pb.value = float(ins["t"]); pb.show_percentage = false; pb.custom_minimum_size = Vector2(0, 26); eylem_kutu.add_child(pb)
 		eylem_dugme("%s… %s kaldı" % ["Yükseltiliyor" if int(ins["hedef"]) > 1 else "İnşa ediliyor", sure_yazi(int(ceil(float(ins["top"]) - float(ins["t"]))))], func(): pass, false)
 		return
-	var ml := max_lv(b)
-	if int(b.get("lv", 1)) < ml:
-		var c := yuk_maliyet(b["tip"], int(b.get("lv", 1)) + 1); var bb := b
-		var yt := true
-		for k in c: if sahip(k) < float(c[k]): yt = false
-		eylem_dugme("⬆ Seviye %d ← %s" % [int(b.get("lv", 1)) + 1, girdi_yazi(c)], func(): yukselt(bb))  # web gibi: yetmiyorsa basınca eksikler gösterilir
 	if b["tip"] == "tarla":
 		var as_ := ekin_asama(b)
 		if as_ < 0:
@@ -3680,12 +3684,15 @@ func topla_eylem(b: Dictionary):
 	if VERI.get("topla", {}).has(t):
 		var K: Dictionary = VERI["topla"][t]; var n := kovan_say(b)
 		etiket(eylem_kutu, "Biriken %s: %d/%d" % [urun_ad(K["urun"]).to_lower(), n, int(K["max"]) + int(b.get("lv", 1)) - 1], 26, Color(0.25, 0.17, 0.1))
-		if n > 0: eylem_dugme("Topla (+%d %s)" % [n, urun_ad(K["urun"])], func(): kovan_topla_s(bk); ust_guncelle(); kayit_yaz_koy(); bina_goster(bk))
+		if n > 0: eylem_dugme("%s topla" % urun_ad(K["urun"]), func(): kovan_topla_s(bk); ust_guncelle(); kayit_yaz_koy(); bina_goster(bk))
+		else:
+			var ts := topla_sure(b) * 1000.0; var gecen := simdi_ms() - float(b["kovan"]["son"])
+			etiket(eylem_kutu, "Sonraki %s: %s" % [urun_ad(K["urun"]).to_lower(), sure_kisa(int(ceil((ts - fmod(gecen, ts)) / 1000.0)))], 22, Color(0.29, 0.2, 0.09, 0.75))
 	elif VERI.get("agac", {}).has(t):
 		var A: Dictionary = VERI["agac"][t]
 		if b.get("meyve") != null and simdi_ms() >= float(b["meyve"]): eylem_dugme("Topla (+%d %s)" % [int(A["adet"]), urun_ad(A["urun"])], func(): agac_topla_s(bk); ust_guncelle(); kayit_yaz_koy(); bina_goster(bk))
 		else: etiket(eylem_kutu, "Meyveler olgunlaşıyor: %s" % sure_yazi(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
-	if VERI["tarif"].has(t) or VERI["hayvan"].has(t) or VERI.get("topla", {}).has(t) or VERI.get("agac", {}).has(t) or t == "tarla":
+	if VERI["tarif"].has(t) or VERI["hayvan"].has(t):  # web: yalnız atölye ve hayvan binasında
 		var kapali: bool = b.get("otoKapali", false) == true
 		eylem_dugme(("Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else ("Kendi kendine beslensin: %s" if VERI["hayvan"].has(t) else "Otomatik: %s")) % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
 func mesaide() -> bool: var h := oyun_saati(); return h >= 8 and h < 18
@@ -6159,11 +6166,12 @@ func cip_yap(ata: Control, ad: String) -> Label:
 func bina_goster(b: Dictionary):
 	hesapla()
 	if b["tip"] == "tarla" and b.get("insa") == null and ekin_asama(b) < 0: ekim_ac(b); return
-	var bb: Dictionary = BINA_BILGI.get(b["tip"], {"ad": b["tip"], "acik": "", "maxlv": 1})
+	var bb: Dictionary = BINA_BILGI.get(b["tip"], {"ad": b["tip"], "acik": ""})
 	var lv := int(b.get("lv", 1)); var ml := max_lv(b)
 	var yildiz := ""
-	if ml > 1: yildiz = ("   Sv %d/%d" % [lv, ml]) if ev_mi(b["tip"]) else "   " + "★".repeat(min(lv, 6)) + "☆".repeat(max(0, min(ml, 6) - lv))
+	if ml > 3: yildiz = "   Sv %d/%d" % [lv, ml]
 	bilgi_baslik.text = str(bb["ad"]) + yildiz
+	_baslik_yildiz(lv if ml > 1 and ml <= 3 else 0, ml if ml > 1 and ml <= 3 else 0)
 	bilgi_yazi.text = str(bb["acik"])
 	secili_b = b
 	ciftlik_eylem(b)
@@ -6200,7 +6208,7 @@ func dokunma_sec(ekran: Vector2):
 	var b = karo_bina.get(z * WN + x)
 	if b == null: b = ek_bul(x, z, "lamba")
 	if b == null: b = ek_bul(x, z, "cit")
-	if b != null: bina_goster(b); return
+	if b != null: bina_dokun(b); return
 	bilgi_panel.visible = false
 	if x < 0 or z < 0 or x >= WN or z >= WN: return
 	var i := z * WN + x; var tt := int(arazi_t[i])
@@ -6800,6 +6808,12 @@ func _process_devam2(dt: float):
 	if kare == 12 and OS.get_cmdline_user_args().has("--seviye"): seviye_modal(28, 280)
 	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
 	if kare % 50 == 0 and OS.get_cmdline_user_args().has("--tarlacitest"): print("TARLACI kare ", kare, " n ", tarlacilar.size(), " gorunen ", tarlacilar.filter(func(k): return k.gr.visible).size(), " tarla ", tarlacilar.map(func(k): return int(k.b["id"])).reduce(func(a, x): a[x] = 1; return a, {}).size(), " etk ", _etk.get("tur", ""), " saat ", snapped(oyun_saati(), 0.1), " mesafe ", mesafe)
+	if kare == 30:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--binapanel="):
+				var tp := a.substr(12)
+				for b in kayit_v["b"]:
+					if b["tip"] == tp and b.get("insa") == null: bina_goster(b); break
 	if kare == 14 and OS.get_cmdline_user_args().has("--toplatest"):
 		for b in kayit_v["b"]:
 			if VERI["hayvan"].has(b["tip"]) and b.get("hayvan") is Array and b["hayvan"].size() > 0 and b.get("insa") == null: b["hayvan"][0]["bit"] = simdi_ms() - 1000; break
@@ -6809,6 +6823,11 @@ func _process_devam2(dt: float):
 		for t in 5: pass
 		if not _kumeler.is_empty(): var k0: String = _kumeler.keys()[0]; kume_tikla(k0); print("KUMETIK hedef ", hedef, " mesafe ", mesafe)
 		ortala(); print("ORTALA ", hedef, " ", mesafe, " ", snapped(rad_to_deg(aci_y), 1))
+		for b in kayit_v["b"]:
+			if VERI["hayvan"].has(b["tip"]) and b.get("hayvan") is Array and b["hayvan"].size() > 0 and b.get("insa") == null:
+				b["hayvan"][0]["bit"] = simdi_ms() - 1000; var x0 := float(kayit_v.get("xp", 0)); bina_dokun(b); print("DOKUN topla xp+", float(kayit_v.get("xp", 0)) - x0, " panel ", bilgi_panel.visible); break
+		for b in kayit_v["b"]:
+			if b["tip"] == "tarla" and b.get("ekin") is Dictionary and ekin_asama(b) < 2: bina_dokun(b); print("DOKUN tarla bildirim ", _bildirim.text if _bildirim else "", " panel ", bilgi_panel.visible); break
 	if kare == 12 and OS.get_cmdline_user_args().has("--hazirgit"):
 		var hl := hazir_binalar(); print("HAZIR ", hl.size(), " ", hl.map(func(q): return q["tip"]).slice(0, 8))
 		if not hl.is_empty(): hedef = bina_merkez(hl[0]); mesafe = mesafe_arg if mesafe_arg > 0 else 16.0; kamera_guncelle(); balon_hesapla(); print("KUME ", _kumeler.size(), " BALON ", _balonlar.size())
@@ -7797,7 +7816,7 @@ func eksik_goster(c: Dictionary, baslik := ""):
 # --- uçtan uca test (yalnız --uctest): düğmeleri metinle bulup basar, sonucu yazar
 func _dugme_bul(kok: Node, bas: String) -> Button:
 	for c in kok.find_children("*", "Button", true, false):
-		if (c as Button).is_visible_in_tree() and (c as Button).text.strip_edges().begins_with(bas): return c
+		if (c as Button).is_visible_in_tree() and ((c as Button).text.strip_edges().begins_with(bas) or str((c as Button).get_meta("yazi", "")).begins_with(bas)): return c
 	return null
 func _bas(bas: String) -> bool:
 	var b := _dugme_bul(_kok_cl, bas)
@@ -8103,3 +8122,67 @@ func balon_konum():
 			var e: Dictionary = _kumeler[key]; var d: Control = e.d; var p := Vector3(float(e.mx), 1.1, float(e.mz))
 			if kamera.is_position_behind(p): d.visible = false; continue
 			d.visible = true; d.scale = Vector2.ONE * max(0.7, bol); d.position = kamera.unproject_position(p) - d.size / 2
+
+# --- web binaDokun: dokununca önce hazırı toplar ya da aç hayvanı besler; büyüyen tarlada kalan süre; pazar/hal siparişleri açar; yoksa panel
+const TARIM_METIN := ["elle, çapayla", "karasabanla", "demir pullukla", "traktörle"]
+func bina_dokun(b: Dictionary):
+	if b.get("insa") != null: bina_goster(b); return
+	var t: String = b["tip"]
+	if t == "tarla":
+		var a := ekin_asama(b)
+		if a == 2:
+			hasat_hepsi(kayit_v["b"].filter(func(q): return q["tip"] == "tarla" and q.get("insa") == null and q.get("ekin") is Dictionary and ekin_asama(q) == 2)); topla_guncelle(); balon_hesapla(); return
+		if a < 0: ekim_ac(b); return
+		var td := tarim_durum(); var L := int(td.get("kademe", {}).get(int(b["id"]), 0)); var n: int = min(3, TARIM_KISI[L] + (1 if td.get("koop", false) and L > 0 else 0))
+		var e: Dictionary = b["ekin"]
+		bildir("%s: %s kaldı · %d kişi %s çalışıyor" % [urun_ad(str(e["tip"])), sure_kisa(int(ceil((float(e["bit"]) - simdi_ms()) / 1000.0))), n, TARIM_METIN[L]]); return
+	var oldu := false
+	if VERI["hayvan"].has(t):
+		if hayvan_topla_s(b) > 0: oldu = true
+		else:
+			var H: Dictionary = VERI["hayvan"][t]; var ac := 0
+			for h in (b["hayvan"] if b.get("hayvan") is Array else []):
+				if h.get("bit") == null and not kayip_mi(h): ac += 1
+			if ac > 0 and sahip(H["yem"]) >= 1:
+				besle(b); if not (secili_b == b and bilgi_panel.visible): bilgi_panel.visible = false
+				balon_hesapla(); return
+	elif VERI["tarif"].has(t): oldu = uretim_topla_s(b) > 0
+	elif VERI.get("agac", {}).has(t): oldu = agac_topla_s(b) > 0
+	elif VERI.get("topla", {}).has(t): oldu = kovan_topla_s(b) > 0
+	if oldu: ses("tamam"); ust_guncelle(); kayit_yaz_koy(); topla_guncelle(); balon_hesapla(); return
+	if t == "pazar" or t == "hal": siparis_ac(); return
+	bina_goster(b)
+func _baslik_yildiz(lv: int, ml: int):
+	# web .sv: dolu yıldızlar altın, kalanlar soluk (yazı tipinde ★ yok — çizilmiş yıldız)
+	var k = bilgi_baslik.get_node_or_null("yildiz")
+	if k != null: k.queue_free()
+	if ml <= 0: return
+	var h := HBoxContainer.new(); h.name = "yildiz"; h.add_theme_constant_override("separation", 2); h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fnt := bilgi_baslik.get_theme_font("font"); var fs := bilgi_baslik.get_theme_font_size("font_size")
+	h.position = Vector2(fnt.get_string_size(bilgi_baslik.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14, 4)
+	for i in ml:
+		var y := _yildiz_ciz(30.0, Color.html("#e9b949") if i < lv else Color(0.85, 0.78, 0.62)); h.add_child(y)
+	bilgi_baslik.add_child(h)
+func _yildiz_ciz(boy: float, renk: Color) -> Control:
+	var c := Control.new(); c.custom_minimum_size = Vector2(boy, boy); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pg := Polygon2D.new(); var pts := PackedVector2Array()
+	for i in 10:
+		var r := boy * (0.5 if i % 2 == 0 else 0.21); var a := -PI / 2 + i * PI / 5
+		pts.append(Vector2(boy / 2 + cos(a) * r, boy / 2 + sin(a) * r))
+	pg.polygon = pts; pg.color = renk; c.add_child(pg)
+	return c
+func _seviye_dugme(yeni_lv: int, c: Dictionary, yeter_mi: bool, f: Callable) -> Button:
+	# web #pYuk: altın düğme, üstte "⬆ Seviye N", altında maliyet ikonları; malzeme yetmiyorsa soluk (basınca eksikler)
+	var bt := Button.new(); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.size_flags_stretch_ratio = 1.5; bt.custom_minimum_size = Vector2(0, 76)
+	var st := StyleBoxFlat.new(); st.bg_color = Color.html("#eab04a"); st.set_corner_radius_all(14); st.shadow_color = Color(0, 0, 0, 0.2); st.shadow_offset = Vector2(0, 4)
+	for k in ["normal", "hover", "pressed", "focus"]: bt.add_theme_stylebox_override(k, st)
+	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 0); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; bt.add_child(v)
+	var l := Label.new(); l.text = "⬆ Seviye %d" % yeni_lv; l.add_theme_font_size_override("font_size", 25); l.add_theme_color_override("font_color", Color.html("#3b2414")); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l)
+	var mm := HBoxContainer.new(); mm.alignment = BoxContainer.ALIGNMENT_CENTER; mm.add_theme_constant_override("separation", 10); mm.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(mm)
+	for k in c:
+		var p := HBoxContainer.new(); p.add_theme_constant_override("separation", 2); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; mm.add_child(p)
+		p.add_child(urun_ikon(k, 24))
+		var n := Label.new(); n.text = kisalt(float(c[k])); n.add_theme_font_size_override("font_size", 20); n.add_theme_color_override("font_color", Color.html("#3b2414") if sahip(k) >= float(c[k]) else Color.html("#b03a2a")); p.add_child(n)
+	if not yeter_mi: bt.modulate = Color(1, 1, 1, 0.6)
+	bt.text = ""; bt.set_meta("yazi", l.text); bt.pressed.connect(f)
+	return bt
