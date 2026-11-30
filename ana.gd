@@ -2158,12 +2158,8 @@ func cubuk_guncelle():
 	for k in tarlacilar:
 		var hs := oyun_saati()
 		k.gr.visible = not (k.b["tip"] == "tarla" and ekin_asama(k.b) == 2) and _etk.is_empty() and hs >= 7.0 and hs < 18.5
-		if not k.has("cubuk"): continue
-		var b: Dictionary = k.b; var f := 0.0
-		if b.get("ekin") is Dictionary:
-			var e: Dictionary = b["ekin"]; f = clamp((simdi_ms() - float(e["bas"])) / max(1.0, float(e["bit"]) - float(e["bas"])), 0.0, 1.0)
-		var dol: MeshInstance3D = k.cubuk; dol.get_parent().visible = b.get("ekin") is Dictionary
-		var q := QuadMesh.new(); q.size = Vector2(max(0.004, CUBUK_W * f), 0.03); q.center_offset = Vector3(-CUBUK_W / 2 + CUBUK_W * f / 2, 0, 0.001); dol.mesh = q
+		# tarlanın ilerlemesi web gibi tarla baloncuğunda (balon_konum); köylünün üstünde ikinci çubuk yok
+		if k.has("cubuk"): (k.cubuk as MeshInstance3D).get_parent().visible = false
 func tarlaci_adim(dt: float):
 	for k in tarlacilar:
 		var gr: Node3D = k.gr
@@ -2725,6 +2721,7 @@ func arayuz_kur():
 	BINA_BILGI = JSON.parse_string(FileAccess.get_file_as_string("res://bina.json"))
 	VERI = JSON.parse_string(FileAccess.get_file_as_string("res://urun.json"))
 	var cl := CanvasLayer.new(); add_child(cl)
+	_balon_kat = Control.new(); _balon_kat.set_anchors_preset(Control.PRESET_FULL_RECT); _balon_kat.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(_balon_kat)
 	# üst panel: köy adı, nüfus, kaynaklar
 	# web'deki gibi: seviye rozeti + ad/nüfus, altında ikonlu kaynak kutucukları, sağda saat
 	var ustv := VBoxContainer.new(); ustv.position = Vector2(14, 14); ustv.add_theme_constant_override("separation", 8); cl.add_child(ustv)
@@ -2762,7 +2759,22 @@ func arayuz_kur():
 	var hb := Button.new(); hb.icon = load("res://ikon/hedef.svg"); hb.expand_icon = true; hb.custom_minimum_size = Vector2(64, 64)
 	hb.add_theme_stylebox_override("normal", ks); hb.add_theme_stylebox_override("hover", ks); hb.add_theme_stylebox_override("pressed", ks)
 	hb.set_anchors_preset(Control.PRESET_TOP_RIGHT); hb.offset_left = -78; hb.offset_right = -14; hb.offset_top = 232; hb.offset_bottom = 296; hb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	hb.pressed.connect(hedef_ac); cl.add_child(hb)
+	hb.pressed.connect(ortala); cl.add_child(hb)
+	# web #toplaBtn: hazır ürün varken görünen 🧺 "hepsini topla" düğmesi, kırmızı sayaç rozeti
+	topla_btn = Button.new(); topla_btn.icon = load("res://ikon/urun/erzak.png"); topla_btn.expand_icon = true; topla_btn.custom_minimum_size = Vector2(70, 70)
+	var tbs := StyleBoxFlat.new(); tbs.bg_color = Color(70 / 255.0, 48 / 255.0, 16 / 255.0, 0.92); tbs.border_color = Color.html("#d9a63a"); tbs.set_border_width_all(4); tbs.set_corner_radius_all(35)
+	tbs.content_margin_left = 14; tbs.content_margin_right = 14; tbs.content_margin_top = 14; tbs.content_margin_bottom = 14; tbs.shadow_color = Color(0, 0, 0, 0.25); tbs.shadow_offset = Vector2(0, 6)
+	for st in ["normal", "hover", "pressed", "focus"]: topla_btn.add_theme_stylebox_override(st, tbs)
+	topla_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT); topla_btn.offset_left = -86; topla_btn.offset_right = -16; topla_btn.offset_top = 312; topla_btn.offset_bottom = 382; topla_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	topla_btn.visible = false; topla_btn.pressed.connect(func(): if hepsini_topla() == 0: bildir("Toplanacak hazır ürün yok"))
+	var tsr := PanelContainer.new(); var tss := StyleBoxFlat.new(); tss.bg_color = Color.html("#e8443a"); tss.border_color = Color.WHITE; tss.set_border_width_all(4); tss.set_corner_radius_all(18); tss.content_margin_left = 8; tss.content_margin_right = 8
+	tsr.add_theme_stylebox_override("panel", tss); tsr.position = Vector2(46, -8); tsr.custom_minimum_size = Vector2(36, 36); tsr.mouse_filter = Control.MOUSE_FILTER_IGNORE; topla_btn.add_child(tsr)
+	topla_say = Label.new(); topla_say.add_theme_font_size_override("font_size", 22); topla_say.add_theme_color_override("font_color", Color.WHITE); topla_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tsr.add_child(topla_say)
+	cl.add_child(topla_btn)
+	# web: seviye rozetine (#k_lv) dokununca aşama hedefleri
+	for kk in [rz, p]:
+		kk.mouse_filter = Control.MOUSE_FILTER_STOP
+		kk.gui_input.connect(func(o): if o is InputEventMouseButton and o.pressed and o.button_index == MOUSE_BUTTON_LEFT and _modal == null: ses("tik"); hedef_ac())
 	ust_guncelle()
 	# alt menü: Siparişler, İNŞA, Ambar (şimdilik görsel)
 	var alt := HBoxContainer.new(); alt.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); alt.offset_top = -150; alt.offset_bottom = -30; alt.alignment = BoxContainer.ALIGNMENT_CENTER; alt.add_theme_constant_override("separation", 26); cl.add_child(alt)
@@ -6519,6 +6531,7 @@ func _process_ic(dt):
 		_tik_ic()
 		if _perf: _perf_t["tik1sn"] = float(_perf_t.get("tik1sn", 0)) + (Time.get_ticks_usec() - tk0) * 1.0
 	_process_devam(dt)
+	balon_konum()
 func _tik_olc():
 	var l := [["isik", gun_isigi], ["saat", saat_guncelle], ["koylu_ayarla", koylu_ayarla], ["yokken", yokken_gecen], ["isci_rapor", isci_rapor], ["dayi", dayi_adim], ["kazanc", koylu_kazanc.bind(1.0)],
 		["cocuk_ayarla", cocuk_ayarla], ["kahve", kahve_hamam_sirasi], ["meydan", meydan_sirasi], ["traktor_park", traktor_park_adim], ["olay", olay_adim], ["gazete", gazete_adim], ["kayip", kayip_hayvan_adim],
@@ -6621,7 +6634,7 @@ func _tik_ic():
 			_benzinlik_var = bina_var("benzinlik") or _bt_on
 			# saniyelik işler üç kareye yayılır (büyük köyde tek karede ~90 ms takılma yapıyordu); sıra ve sıklık aynı
 			_tik_asama = 1
-			if _tak_tek: _tik_devam(); _tik_devam(); _tik_devam()
+			if _tak_tek: _tik_devam(); _tik_devam(); _tik_devam(); _tik_devam()
 			if _halk_say == 4 and "--hedefac" in OS.get_cmdline_user_args() and _modal == null: hedef_ac()
 			if _halk_say == 1 and "--hayirtest" in OS.get_cmdline_user_args(): kayit_v["hayirYemek"] = {"gun": gun_no(), "bas": oyun_saati() - 0.05, "tur": "dugun"}
 			if _halk_say == 3 and "--isktest" in OS.get_cmdline_user_args():
@@ -6650,7 +6663,10 @@ func _tik_devam_ic():
 		traktor_park_adim(); olay_adim(); gazete_adim(); kayip_hayvan_adim(); tarlaci_yenile(); _halk_say += 1; insaatci_ata(); oduncu_ata(); kutuk_adim(); mevsim_adim()
 		_tik_asama = 5
 	elif _tik_asama == 5:
-		rehber_guncelle()  # rehber balonu (binaları birkaç kez tarar, büyük köyde 4–7 ms) kendi karesinde
+		rehber_guncelle()  # rehber balonu (binaları birkaç kez tarıyor, büyük köyde 4–7 ms) kendi karesinde
+		_tik_asama = 6
+	elif _tik_asama == 6:
+		topla_guncelle(); balon_hesapla()  # web toplaGuncelle (1,5 sn) ve bina baloncukları
 		_tik_asama = 2
 	elif _tik_asama == 2:
 		insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
@@ -6754,6 +6770,18 @@ func _process_devam2(dt: float):
 		else: dere_bitir()
 	if kare == 12 and OS.get_cmdline_user_args().has("--seviye"): seviye_modal(28, 280)
 	if kare == 12 and OS.get_cmdline_user_args().has("--keyif"): goc_pencere(); print("KEYIF ", memnuniyet()["puan"], " ", memnuniyet()["l"], " ", tarim_durum(), " enerji ", enerji_geliri(), " turist ", turist_geliri(), " vergi ", vergi_geliri())
+	if kare == 14 and OS.get_cmdline_user_args().has("--toplatest"):
+		for b in kayit_v["b"]:
+			if VERI["hayvan"].has(b["tip"]) and b.get("hayvan") is Array and b["hayvan"].size() > 0 and b.get("insa") == null: b["hayvan"][0]["bit"] = simdi_ms() - 1000; break
+		var once := hazir_binalar().size(); var xp0 := float(kayit_v.get("xp", 0)); var n := hepsini_topla()
+		print("TOPLA once ", once, " toplanan ", n, " sonra ", hazir_binalar().size(), " xp+", float(kayit_v.get("xp", 0)) - xp0, " dugme ", topla_btn.visible)
+		var _balon_say0 := _balonlar.size(); mesafe = 45.0; balon_hesapla(); print("KUMETEST kume ", _kumeler.size(), " balon_once ", _balon_say0)
+		for t in 5: pass
+		if not _kumeler.is_empty(): var k0: String = _kumeler.keys()[0]; kume_tikla(k0); print("KUMETIK hedef ", hedef, " mesafe ", mesafe)
+		ortala(); print("ORTALA ", hedef, " ", mesafe, " ", snapped(rad_to_deg(aci_y), 1))
+	if kare == 12 and OS.get_cmdline_user_args().has("--hazirgit"):
+		var hl := hazir_binalar(); print("HAZIR ", hl.size(), " ", hl.map(func(q): return q["tip"]).slice(0, 8))
+		if not hl.is_empty(): hedef = bina_merkez(hl[0]); mesafe = mesafe_arg if mesafe_arg > 0 else 16.0; kamera_guncelle(); balon_hesapla(); print("KUME ", _kumeler.size(), " BALON ", _balonlar.size())
 	if kare == 12 and OS.get_cmdline_user_args().has("--hesap"):
 		var r := hesapla(); print("HESAP yer ", r["yer"], " evYer ", r["evYer"], " isciKul ", r["isciKul"], " hiz ", r["hiz"])
 		var dk := durum.keys(); dk.sort(); print("DURUM ", str(dk.map(func(i): return [i, durum[i]])).md5_text(), " ", dk.size())
@@ -7817,3 +7845,231 @@ var _model_var := {}
 func model_var(ad: String) -> bool:
 	if not _model_var.has(ad): _model_var[ad] = FileAccess.file_exists("res://modeller/%s.glb" % ad)
 	return _model_var[ad]
+
+# --- web #toplaBtn, hazirBinalar, hepsiniTopla
+var topla_btn: Button
+var topla_say: Label
+func ortala():
+	# web ortalaBtn: kamera köy merkezine, mesafe 15, 45° açı
+	ses("tik"); takip_k = null; hedef = Vector3.ZERO; mesafe = 15.0; aci_y = PI / 4; kamera_guncelle(); balon_hesapla()
+func hazir_binalar() -> Array:
+	var t := simdi_ms(); var l := []
+	if _ot_tur.is_empty(): _ot_tur_kur()
+	for b in kayit_v.get("b", []):
+		if b.get("insa") != null: continue
+		var bt: String = b["tip"]
+		if bt == "tarla":
+			if b.get("ekin") is Dictionary and ekin_asama(b) == 2: l.append(b)
+			continue
+		var tur: int = _ot_tur.get(bt, 0)
+		if tur == 1:
+			if b.get("hayvan") is Array:
+				for h in b["hayvan"]:
+					if h.get("bit") != null and float(h["bit"]) <= t: l.append(b); break
+		elif tur == 2:
+			if b.get("kuyruk") is Array:
+				for q in b["kuyruk"]:
+					if float(q["bit"]) <= t: l.append(b); break
+		elif tur == 3:
+			if b.get("meyve") != null and t >= float(b["meyve"]): l.append(b)
+		elif tur == 4:
+			if kovan_say(b) > 0: l.append(b)
+	return l
+func topla_guncelle():
+	if topla_btn == null: return
+	var n := 0 if kayit_v.is_empty() else hazir_binalar().size()
+	topla_btn.visible = n > 0 and hayalet == null; topla_say.text = str(n)
+func _topla_liste(l: Array) -> int:
+	var n := 0; var tl := l.filter(func(b): return b["tip"] == "tarla" and b.get("ekin") is Dictionary and ekin_asama(b) == 2)
+	if not tl.is_empty(): hasat_hepsi(tl); n += tl.size()
+	if _ot_tur.is_empty(): _ot_tur_kur()
+	for b in l:
+		if b["tip"] == "tarla": continue
+		var tur: int = _ot_tur.get(b["tip"], 0)
+		if tur == 1 and b.get("hayvan") is Array: n += 1 if hayvan_topla_s(b) > 0 else 0
+		elif tur == 2 and b.get("kuyruk") is Array: n += 1 if uretim_topla_s(b) > 0 else 0
+		elif tur == 3 and b.get("meyve") != null: n += 1 if agac_topla_s(b) > 0 else 0
+		elif tur == 4: n += 1 if kovan_topla_s(b) > 0 else 0
+	if n > 0: ses("tamam"); ust_guncelle(); kayit_yaz_koy()
+	return n
+func hepsini_topla() -> int:
+	var l := hazir_binalar(); if l.is_empty(): return 0
+	var n := _topla_liste(l)
+	if n > 0: bildir("%d yerden toplandı" % n)
+	topla_guncelle(); balon_hesapla(); return n
+
+# --- web balonBilgi/etiketGuncelle: binaların üstünde ilerleme çubuğu ya da hazır ürün baloncuğu; kamera uzaktayken bölge bölge tek baloncuk
+const KUME_MESAFE := 34.0
+const KUME_KARE := 12
+var _balon_kat: Control
+var _balonlar := {}   # id -> {d, b, imza, bar, y}
+var _kumeler := {}    # anahtar -> {d, mx, mz, ids, imza}
+var _balon_kume := false
+var _balon_yeni := false
+func balon_bilgi(b: Dictionary):
+	var t := simdi_ms()
+	if b.get("insa") is Dictionary: return {"bar": true}
+	var bt: String = b["tip"]
+	if bt == "tarla":
+		var a := ekin_asama(b)
+		if a == 2: return {"ik": str(b["ekin"]["tip"])}
+		if a >= 0: return {"bar": true, "ince": true}
+		return null
+	if _ot_tur.is_empty(): _ot_tur_kur()
+	var tur: int = _ot_tur.get(bt, 0)
+	if tur == 1:
+		var H: Dictionary = VERI["hayvan"][bt]; var ac := 0; var hazir := 0
+		for h in (b["hayvan"] if b.get("hayvan") is Array else []):
+			if kayip_mi(h): continue
+			if h.get("bit") == null: ac += 1
+			elif float(h["bit"]) <= t: hazir += 1
+		if hazir > 0: return {"ik": str(H["urun"]), "n": hazir}
+		if ac > 0: return {"ik": str(H["yem"]), "ac": true}
+		return null
+	if tur == 2:
+		var ku: Array = b["kuyruk"] if b.get("kuyruk") is Array else []
+		var n := 0
+		for q in ku:
+			if float(q["bit"]) <= t: n += 1
+		if n > 0: return {"ik": str(ku[0]["u"]), "n": n}
+		if ku.size() > 0: return {"bar": true, "ince": true}
+		return null
+	if tur == 3: return {"ik": str(VERI["agac"][bt]["urun"])} if b.get("meyve") != null and t >= float(b["meyve"]) else null
+	if tur == 4:
+		var n := kovan_say(b)
+		return {"ik": str(VERI["topla"][bt]["urun"]), "n": n} if n > 0 else null
+	return null
+func _bar_oran(b: Dictionary) -> float:
+	var t := simdi_ms()
+	if b.get("insa") is Dictionary: return float(b["insa"].get("t", 0)) / max(0.001, float(b["insa"].get("top", 1)))
+	if b["tip"] == "tarla" and b.get("ekin") is Dictionary: return (t - float(b["ekin"]["bas"])) / max(1.0, float(b["ekin"]["bit"]) - float(b["ekin"]["bas"]))
+	if b.get("kuyruk") is Array and b["kuyruk"].size() > 0:
+		var q: Dictionary = b["kuyruk"][0]
+		return max(0.0, (t - float(q["bas"])) / max(1.0, float(q["bit"]) - float(q["bas"])))
+	return 0.0
+func _balon_yap(ik: String, n: int, ac: bool, kume := false) -> Control:
+	# web .balon: krem damla (sol alt köşe sivri), yeşil kenar, gölge; aç hayvan: turuncu kenar, küçük, yarı saydam; küme: altın kenar, büyük, dokunulur
+	var boy := 92.0 if kume else (64.0 if ac else 80.0)
+	var d := Control.new(); d.size = Vector2(boy, boy); d.pivot_offset = Vector2(boy, boy) / 2
+	var pn := Panel.new(); pn.size = Vector2(boy, boy); pn.mouse_filter = Control.MOUSE_FILTER_IGNORE; d.add_child(pn)
+	var st := StyleBoxFlat.new(); st.bg_color = Color.html("#fffaf0"); st.set_border_width_all(4)
+	st.border_color = Color.html("#e0a050") if ac else (Color.html("#e9b949") if kume else Color.html("#5aa83a"))
+	st.corner_radius_top_left = int(boy / 2); st.corner_radius_top_right = int(boy / 2); st.corner_radius_bottom_right = int(boy / 2); st.corner_radius_bottom_left = 16
+	st.shadow_color = Color(0, 0, 0, 0.35); st.shadow_size = 8; st.shadow_offset = Vector2(0, 6); pn.add_theme_stylebox_override("panel", st)
+	var ib := int(boy * 0.55); var ic := urun_ikon(ik, ib); ic.size = Vector2(ib, ib); ic.position = Vector2((boy - ib) / 2, (boy - ib) / 2); d.add_child(ic)
+	if n > 1:
+		var r := PanelContainer.new(); var rs := StyleBoxFlat.new(); rs.bg_color = Color.html("#d23c2c"); rs.set_corner_radius_all(18); rs.content_margin_left = 10; rs.content_margin_right = 10; rs.content_margin_top = 0; rs.content_margin_bottom = 2
+		r.add_theme_stylebox_override("panel", rs); r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lb := Label.new(); lb.text = str(n); lb.add_theme_font_size_override("font_size", 22); lb.add_theme_color_override("font_color", Color.WHITE); r.add_child(lb)
+		d.add_child(r); r.position = Vector2(boy - 26 - 10 * (str(n).length() - 1), -12)
+	d.mouse_filter = Control.MOUSE_FILTER_STOP if kume else Control.MOUSE_FILTER_IGNORE
+	return d
+func _cubuk_yap(ince: bool) -> Control:
+	# web .cubuk: koyu kahve zemin, krem kenar, altın dolgu; ince: tarla/üretim
+	var w := 80.0 if ince else 108.0; var h := 14.0 if ince else 20.0
+	var d := Panel.new(); d.size = Vector2(w, h); d.pivot_offset = Vector2(w, h) / 2; d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new(); st.bg_color = Color(43 / 255.0, 29 / 255.0, 20 / 255.0, 0.85); st.border_color = Color.html("#fff3d6"); st.set_border_width_all(3 if ince else 4); st.set_corner_radius_all(12)
+	d.add_theme_stylebox_override("panel", st)
+	var f := Panel.new(); f.mouse_filter = Control.MOUSE_FILTER_IGNORE; var fs := StyleBoxFlat.new(); fs.bg_color = Color.html("#eab04a"); fs.set_corner_radius_all(8); f.add_theme_stylebox_override("panel", fs)
+	var k := 3.0 if ince else 4.0
+	f.position = Vector2(k, k); f.size = Vector2(0, h - 2 * k); f.name = "dol"; d.add_child(f)
+	return d
+func balon_hesapla():
+	if _balon_kat == null or kayit_v.is_empty(): return
+	_balon_kume = mesafe > KUME_MESAFE
+	var aktif := {}; var kume := {}
+	for b in kayit_v["b"]:
+		var bi = balon_bilgi(b)
+		if bi == null: continue
+		if _balon_kume:
+			if not bi.has("ik"): continue
+			var key := "%d,%d" % [int(floor(int(b["x"]) / float(KUME_KARE))), int(floor(int(b["z"]) / float(KUME_KARE)))]; var p := bina_merkez(b)
+			if not kume.has(key): kume[key] = {"n": 0, "x": 0.0, "z": 0.0, "ik": {}, "ids": [], "ac": 0}
+			var k: Dictionary = kume[key]; k.n += 1; k.x += p.x; k.z += p.z; k.ik[bi.ik] = float(k.ik.get(bi.ik, 0.0)) + (0.5 if bi.get("ac", false) else 1.0); k.ids.append(int(b["id"]))
+			if bi.get("ac", false): k.ac += 1
+			continue
+		var id := int(b["id"]); aktif[id] = true
+		var imza: String = ("i%s%d%s" % [bi.ik, int(bi.get("n", 0)), "a" if bi.get("ac", false) else ""]) if bi.has("ik") else ("b" + ("i" if bi.get("ince", false) else ""))
+		var e = _balonlar.get(id)
+		if e == null or e.imza != imza:
+			if e != null: e.d.queue_free()
+			var d: Control = _balon_yap(bi.ik, int(bi.get("n", 0)), bi.get("ac", false)) if bi.has("ik") else _cubuk_yap(bi.get("ince", false))
+			_balon_kat.add_child(d)
+			var pp := bina_merkez(b); pp.y = 0.45 if b["tip"] == "tarla" else 0.95 + (BOY.get(b["tip"], 1) - 1) * 0.3
+			_balonlar[id] = {"d": d, "b": b, "imza": imza, "bar": not bi.has("ik"), "p": pp, "ac": bi.get("ac", false)}
+			d.visible = false; _balon_yeni = true
+		else:
+			e.b = b; var pp := bina_merkez(b); pp.y = e.p.y
+			if pp != e.p: e.p = pp; _balon_yeni = true
+	for id in _balonlar.keys():
+		if not aktif.has(id): _balonlar[id].d.queue_free(); _balonlar.erase(id)
+	var kaktif := {}
+	for key in kume:
+		var k: Dictionary = kume[key]; kaktif[key] = true
+		var ik := ""; var en := -1.0
+		for x in k.ik:
+			if float(k.ik[x]) > en: en = float(k.ik[x]); ik = x
+		var imza := "%s%d%s" % [ik, k.n, "a" if k.ac == k.n else ""]
+		var e = _kumeler.get(key)
+		if e == null or e.imza != imza:
+			if e != null: e.d.queue_free()
+			var d := _balon_yap(ik, k.n, false, true)
+			if k.ac == k.n: ((d.get_child(0) as Panel).get_theme_stylebox("panel") as StyleBoxFlat).border_color = Color.html("#e0a050")
+			var kk: String = key
+			d.gui_input.connect(func(o): if o is InputEventMouseButton and o.pressed and o.button_index == MOUSE_BUTTON_LEFT: kume_tikla(kk))
+			_balon_kat.add_child(d); e = {"d": d, "imza": imza}; _kumeler[key] = e
+			_balon_yeni = true
+		if e.get("mx") != k.x / k.n or e.get("mz") != k.z / k.n: _balon_yeni = true
+		e["ids"] = k.ids; e["mx"] = k.x / k.n; e["mz"] = k.z / k.n
+	for key in _kumeler.keys():
+		if not kaktif.has(key): _kumeler[key].d.queue_free(); _kumeler.erase(key)
+func kume_tikla(key: String):
+	# web kumeTikla: bölgedeki hazırları toplar; toplanamayan (aç hayvan vb.) varsa kamerayı oraya yaklaştırır
+	var e = _kumeler.get(key)
+	if e == null: return
+	var ids := {}
+	for i in e.ids: ids[int(i)] = true
+	var l: Array = kayit_v["b"].filter(func(b): return ids.has(int(b["id"])))
+	var n := _topla_liste(l)
+	topla_guncelle()
+	var kalan := false
+	for b in l:
+		var bi = balon_bilgi(b)
+		if bi != null and bi.has("ik"): kalan = true; break
+	if n == 0 or kalan: takip_k = null; hedef = Vector3(float(e.mx), 0, float(e.mz)); mesafe = 22.0; kamera_guncelle()
+	balon_hesapla()
+var _bk_kam := Transform3D()
+var _bk_mes := -1.0
+var _bk_bar_t := 0.0
+func balon_konum():
+	if _balon_kat == null: return
+	if (mesafe > KUME_MESAFE) != _balon_kume: balon_hesapla()
+	var gizli := kayit_v.is_empty() or not dere_ciz.is_empty()
+	_balon_kat.visible = not gizli
+	if gizli: return
+	# konumlar yalnız kamera oynayınca (ya da baloncuklar yenilenince) hesaplanır; çubuk doluluğu 0,25 sn'de bir — büyük köyde (167 baloncuk) her karede ~10 ms tutuyordu
+	var oyna := kamera.global_transform != _bk_kam or mesafe != _bk_mes or _balon_yeni
+	var t := Time.get_ticks_msec() / 1000.0; var bar_vakti := t - _bk_bar_t >= 0.25
+	if not oyna and not bar_vakti: return
+	if bar_vakti: _bk_bar_t = t
+	_bk_kam = kamera.global_transform; _bk_mes = mesafe; _balon_yeni = false
+	var bol: float = clamp(20.0 / mesafe, 0.42, 1.0)
+	var bop: float = max(0.35, 1.0 - (mesafe - 55.0) / 40.0) if mesafe > 55 else 1.0
+	var ek := get_viewport().get_visible_rect().size; var pay := 120.0
+	for id in _balonlar:
+		var e: Dictionary = _balonlar[id]; var d: Control = e.d
+		if oyna:
+			var p: Vector3 = e.p
+			var sp := kamera.unproject_position(p)
+			var gor := not kamera.is_position_behind(p) and sp.x > -pay and sp.y > -pay and sp.x < ek.x + pay and sp.y < ek.y + pay
+			if d.visible != gor: d.visible = gor
+			if not gor: continue
+			d.scale = Vector2.ONE * bol; d.position = sp - d.size / 2; d.modulate.a = bop * (0.85 if e.ac else 1.0)
+		if e.bar and bar_vakti and d.visible:
+			var f := d.get_node("dol") as Panel; var k := f.position.x
+			f.size.x = floor(clamp(_bar_oran(e.b), 0.0, 1.0) * 100.0) / 100.0 * (d.size.x - 2 * k)
+	if oyna:
+		for key in _kumeler:
+			var e: Dictionary = _kumeler[key]; var d: Control = e.d; var p := Vector3(float(e.mx), 1.1, float(e.mz))
+			if kamera.is_position_behind(p): d.visible = false; continue
+			d.visible = true; d.scale = Vector2.ONE * max(0.7, bol); d.position = kamera.unproject_position(p) - d.size / 2
