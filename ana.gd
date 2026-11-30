@@ -98,6 +98,12 @@ func web_kaydi_ciz(ad: String):
 	var v = JSON.parse_string(FileAccess.get_file_as_string(yol_))
 	if not v is Dictionary: push_error("kayıt okunamadı"); return
 	kayit_v = v
+	for a_ in OS.get_cmdline_user_args():
+		if a_.begins_with("--tiptest="):  # test: ilk eski türdeki binayı bellekte yeni tür/seviyeye çevir (kayda yazılmaz), kamerayı ona çevir
+			var pr := a_.substr(10).split(",")
+			for b in v["b"]:
+				if b["tip"] == pr[0] and b.get("insa") == null:
+					b["tip"] = pr[1]; b["lv"] = int(pr[2]) if pr.size() > 2 else 1; hedef_arg = Vector3(int(b["x"]) + 0.5 - YARI, 0, int(b["z"]) + 0.5 - YARI); print("TIPTEST ", b["x"], ",", b["z"]); break
 	# web'de sis kapalı (SIS_KAPALI): bütün ada açık, keşfedilecek kapalı bölge yok
 	var ac_ := []; ac_.resize(SN_ * SN_); ac_.fill(1); v["ac"] = ac_; v["kasif"] = null
 	if v.get("nufus") is Array: v["nufus"] = v["nufus"].filter(func(k): return k is Dictionary and k.has("id") and k.has("dogum") and k.has("cins") and k.has("ad"))
@@ -223,6 +229,8 @@ func web_kaydi_ciz(ad: String):
 		var model := tip
 		if tip == "ev" and kasaba: model = "evsehir" if v.get("sehir", false) == true else "evkasaba"
 		if tip == "mezarlik2": model = "mezarlik"
+		if tip == "bahce" and int(b.get("lv", 1)) >= 3: model = "bahce3"  # web model(): bahçe seviye 3 ayrı model
+		if tip == "cadir": model = "karacadir"  # web: çadır binası karaçadır modeli
 		if tip in ["lamba", "teras"]:
 			var bx: int = BOY.get(tip, 1)
 			var _t4 := Time.get_ticks_usec()
@@ -3195,6 +3203,8 @@ func bina_ciz_tek(b: Dictionary):
 	var model := tip
 	if tip == "ev" and kasaba_mi(): model = "evsehir" if sehir_mi() else "evkasaba"
 	if tip == "mezarlik2": model = "mezarlik"
+	if tip == "bahce" and int(b.get("lv", 1)) >= 3: model = "bahce3"
+	if tip == "cadir": model = "karacadir"
 	if not model_var(model): return
 	bina_koy_dunya(model, m, int(b.get("rot", 0)), int(b["id"])); bina_gorunum(b)
 	if b.get("insa") != null and int(b["insa"].get("hedef", 1)) == 1: return
@@ -3426,6 +3436,7 @@ func insa_adim(dt: float):
 			var yeni: bool = int(ins["hedef"]) == 1
 			b["lv"] = int(ins["hedef"]); b["insa"] = null; _say_k = []; _hesap_k = []; bina_hazirla(b); ses("tamam")
 			if b["tip"] == "teras": yol_yenile()  # teraslı ev prosedürel çizilir
+			if b["tip"] == "bahce" and int(b["lv"]) == 3: bina_kaldir_dunya(b); bina_ciz_tek(b)  # web: seviye 3 bahçe modeli
 			bina_gorunum(b)
 			var tip: String = b["tip"]; var boy: int = BOY.get(tip, 1)
 			var m := Vector3(b["x"] + boy / 2.0 - YARI, 0, b["z"] + boy / 2.0 - YARI)
@@ -6731,7 +6742,7 @@ func _tik_devam_ic():
 		_tik_asama = 2
 	elif _tik_asama == 2:
 		insa_adim(1.0); cubuk_guncelle(); siparis_adim(); pasif_adim(1.0); ust_guncelle(); _oto_say += 1
-		if _halk_say % 2 == 0: halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
+		if _halk_say % 2 == 0: cadir_kontrol(); halk_adim(); olum_kontrol(); asker_dugun_adim(); secim_adim()
 		etkinlik_adim()
 		_tik_asama = 3
 	elif _tik_asama == 3:
@@ -8248,3 +8259,14 @@ func _halka_guncelle():
 	var g: bool = bilgi_panel.visible and secili_b != null
 	if _halka.visible != g: _halka.visible = g; _alan.visible = g
 	if g and rehber_kart != null and rehber_kart.visible: rehber_kart.visible = false  # web: panel açıkken rehber balonu gizli
+
+# --- web cadirKontrol: göçebe çadırla başlayan köyde ilk ev bitince çadır kalkar, "İlk ev!" penceresi
+func cadir_kontrol():
+	var c = null
+	for b in kayit_v["b"]:
+		if b["tip"] == "cadir": c = b; break
+	if c == null: return
+	if not kayit_v["b"].any(func(b): return (b["tip"] == "ev" or b["tip"] == "teras") and b.get("insa") == null): return
+	karo_isle(c, false); bina_kaldir_dunya(c); kayit_v["b"].erase(c); _say_k = []; hesapla(); kayit_v["gocebe"] = false; kayit_yaz_koy(); ses("gorev")
+	gazete("🏠 Göçebe aile çadırını topladı, ilk evine taşındı. Artık burası onların yurdu.")
+	get_tree().create_timer(0.5).timeout.connect(func(): modal_ac("İlk ev!", ["Aile çadırını topladı, yeni evine taşındı. Artık burası yurdumuz.", "Yükler de çadır altından çıkıp yeni ambara kondu. Ev büyüdükçe ve yeni evler kurdukça akrabalar gelip yerleşecek, nüfus artacak."], [["Hayırlı olsun!", func(): pass]], "ilk_ev"))
