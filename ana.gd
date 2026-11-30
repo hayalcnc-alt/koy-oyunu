@@ -71,6 +71,7 @@ func _ready():
 		for t in AGACLAR: model_koy(t[2], Vector3(t[0] + 0.5, 0, t[1] + 0.5), float(OLCEK.get(t[2], 1.0)), randf() * TAU)
 		inek_koy(3)
 		doga_kur()
+	emoji_yazi_kur()
 	kamera = Camera3D.new(); kamera.fov = 35; add_child(kamera)
 	arayuz_kur()
 	if ekran_yolu == "": kayit_yukle()
@@ -3294,7 +3295,7 @@ func eylem_dugme(yazi: String, f: Callable, acik := true):
 	var bt := Button.new(); bt.text = yazi; bt.add_theme_font_size_override("font_size", 25); bt.clip_text = true; bt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; bt.custom_minimum_size = Vector2(0, 56); bt.disabled = not acik; bt.pressed.connect(f); eylem_kutu.add_child(bt); web_stil(bt)
 # web düğme renkleri: Yık kırmızı, Taşı/Döndür koyu, seviye altın, otomatik/teslim yeşil, gerisi krem kart
 func web_stil(bt: Button):
-	var t := bt.text; var bg := "#fffaf0"; var yz := "#4a3218"; var kenar := "#c9a868"
+	var t := _yalin(bt.text); var bg := "#fffaf0"; var yz := "#4a3218"; var kenar := "#c9a868"
 	if t.begins_with("Yık") or t.begins_with("Evet, yık"): bg = "#d9503e"; yz = "#ffffff"; kenar = ""
 	elif t.contains("Taşı") or t.contains("Döndür") or t == "Vazgeç" or t in ["Ambarı aç", "Siparişleri aç"]: bg = "#6b5a48"; yz = "#fff3d6"; kenar = ""
 	elif t.begins_with("⬆") or t.begins_with("Seviye") or t.ends_with(" topla") or t.contains("Asfalta") or t.contains("asfaltla"): bg = "#eab04a"; yz = "#3b2414"; kenar = ""
@@ -3333,7 +3334,7 @@ func ciftlik_eylem(b: Dictionary):
 	var cit_v = ek_bul(int(b["x"]), int(b["z"]), "cit")
 	if cit_v is Dictionary and b["tip"] != "cit":
 		var cd: Dictionary = cit_v; var bb2 := b
-		eylem_dugme("Çiti kaldır", func(): cit_kaldir(cd, bb2))
+		eylem_dugme("🪵 Çiti kaldır", func(): cit_kaldir(cd, bb2))
 	var bt_: Dictionary = b
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10)
 	var yik_yok: bool = (b["tip"] == "ev" and sayi("ev") <= 1) or b["tip"] in ["ambar", "cadir"]
@@ -3704,7 +3705,7 @@ func topla_eylem(b: Dictionary):
 	var t: String = b["tip"]; var bk := b
 	if VERI.get("topla", {}).has(t):
 		var K: Dictionary = VERI["topla"][t]; var n := kovan_say(b)
-		etiket(eylem_kutu, "Biriken %s: %d/%d" % [urun_ad(K["urun"]).to_lower(), n, int(K["max"]) + int(b.get("lv", 1)) - 1], 26, Color(0.25, 0.17, 0.1))
+		etiket(eylem_kutu, "%s Biriken %s: %d/%d" % [VERI["urun"].get(K["urun"], {}).get("ik", ""), urun_ad(K["urun"]).to_lower(), n, int(K["max"]) + int(b.get("lv", 1)) - 1], 26, Color(0.25, 0.17, 0.1))
 		if n > 0: eylem_dugme("%s topla" % urun_ad(K["urun"]), func(): kovan_topla_s(bk); ust_guncelle(); kayit_yaz_koy(); bina_goster(bk))
 		else:
 			var ts := topla_sure(b) * 1000.0; var gecen := simdi_ms() - float(b["kovan"]["son"])
@@ -3712,10 +3713,10 @@ func topla_eylem(b: Dictionary):
 	elif VERI.get("agac", {}).has(t):
 		var A: Dictionary = VERI["agac"][t]
 		if b.get("meyve") != null and simdi_ms() >= float(b["meyve"]): eylem_dugme("Topla (+%d %s)" % [int(A["adet"]), urun_ad(A["urun"])], func(): agac_topla_s(bk); ust_guncelle(); kayit_yaz_koy(); bina_goster(bk))
-		else: etiket(eylem_kutu, "Meyveler olgunlaşıyor: %s" % sure_kisa(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
+		else: etiket(eylem_kutu, str(VERI["urun"].get(A["urun"], {}).get("ik", "")) + " Meyveler olgunlaşıyor: %s" % sure_kisa(int(max(0.0, (float(b.get("meyve", simdi_ms())) - simdi_ms()) / 1000.0))), 26, Color(0.25, 0.17, 0.1))
 	if VERI["tarif"].has(t) or VERI["hayvan"].has(t):  # web: yalnız atölye ve hayvan binasında
 		var kapali: bool = b.get("otoKapali", false) == true
-		eylem_dugme(("Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else ("Kendi kendine beslensin: %s" if VERI["hayvan"].has(t) else "Otomatik: %s")) % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
+		eylem_dugme(("🤖 Kendi kendine üretsin: %s" if VERI["tarif"].has(t) else ("🤖 Kendi kendine beslensin: %s" if VERI["hayvan"].has(t) else "Otomatik: %s")) % ("kapalı" if kapali else "açık"), func(): bk["otoKapali"] = not kapali; kayit_yaz_koy(); bina_goster(bk))
 func mesaide() -> bool: var h := oyun_saati(); return h >= 8 and h < 18
 # web otoUretim: işçisi olan atölye boş sırasını doldurur, hayvanlar ambardaki yemle beslenir (yedek bırakılır)
 var _oto_sira := {}
@@ -4241,15 +4242,15 @@ func nufus_ozet() -> Array:
 	return ["Nüfus kütüğü — %d kişi: %d bebek · %d çocuk · %d yetişkin · %d yaşlı" % [l.size(), say["bebek"], say["cocuk"], say["yetiskin"], say["yasli"]], ", ".join(s.slice(0, 40).map(func(k): return "%s (%d)" % [k["ad"], yas(k)]))]
 func bina_bilgi(b: Dictionary):
 	var t: String = b["tip"]; var d: Dictionary = durum.get(int(b["id"]), {}); var bb: Dictionary = BINA_BILGI.get(t, {})
-	if b.get("insa") == null and is_same(plan_merkez(), b) and t != "muhtar": eylem_dugme("İmar planı yap" if t == "belediye" else "Muhtar köyü düzenlesin", func(): plan_ac())
+	if b.get("insa") == null and is_same(plan_merkez(), b) and t != "muhtar": eylem_dugme("📐 İmar planı yap" if t == "belediye" else "📐 Muhtar köyü düzenlesin", func(): plan_ac())
 	var yaz := func(s: String): etiket(eylem_kutu, s, 24, Color(0.25, 0.17, 0.1))
 	if bb.get("isci", false) and calisan(b) == 0: etiket(eylem_kutu, "Çalışan yok: işçi ekle ya da ev kur.", 24, Color(0.7, 0.2, 0.1))
 	if t == "ambar":
 		var et := 0
 		for k in (kayit_v.get("env", {}) as Dictionary): et += int(kayit_v["env"][k])
-		yaz.call("Ambarda %s ürün · sınırsız" % noktali(et)); eylem_dugme("Ambarı aç", func(): bilgi_panel.visible = false; ambar_ac())
+		yaz.call("Ambarda %s ürün · sınırsız" % noktali(et)); eylem_dugme("📦 Ambarı aç", func(): bilgi_panel.visible = false; ambar_ac())
 	if t == "oduncu":
-		yaz.call("%d/%d oduncu çalışıyor · 7 kare çevrede %d ağaç" % [calisan(b), int(b.get("lv", 1)), int(d.get("agac", 0))])
+		yaz.call("🪓 %d/%d oduncu çalışıyor · 7 kare çevrede %d ağaç" % [calisan(b), int(b.get("lv", 1)), int(d.get("agac", 0))])
 		yaz.call("Her ağaç %d odun getirir. Kesilen yerin kütüğü çürür, kıyıda fidan biter." % (12 + 3 * int(b.get("lv", 1))))
 	elif bb.has("uret") and calisan(b) > 0:
 		var r: String = bb["uret"].keys()[0]
@@ -4275,10 +4276,10 @@ func bina_bilgi(b: Dictionary):
 	if t == "muhtar":
 		var mh = kayit_v.get("muhtar")
 		if mh is Dictionary:
-			yaz.call("Muhtar: %s" % mh.get("ad", ""))
+			yaz.call("🧔 Muhtar: %s" % mh.get("ad", ""))
 			etiket(eylem_kutu, "Vaadi: “%s” · sonraki seçim %d gün sonra" % [emoji_sil(str(mh.get("vaat", ""))).strip_edges(), max(0, int(mh.get("bitis", 0)) - gun_no())], 22, Color(0.4, 0.32, 0.24))
 		elif not kasaba_mi(): yaz.call("Nüfus 80 olunca köy ilk muhtarını seçecek." if nufus_say() < 80 else "Seçim yakında yapılacak.")
-		if b.get("insa") == null and is_same(plan_merkez(), b): eylem_dugme("Muhtar köyü düzenlesin", func(): plan_ac())
+		if b.get("insa") == null and is_same(plan_merkez(), b): eylem_dugme("📐 Muhtar köyü düzenlesin", func(): plan_ac())
 		elif b.get("insa") == null and plan_merkez() != null and plan_merkez()["tip"] == "belediye": etiket(eylem_kutu, "Köy planını artık belediye yapıyor (imar planı).", 22, Color(0.4, 0.32, 0.24))
 		var gz: Array = (kayit_v.get("gazete", []) as Array).slice(-5); gz.reverse()
 		if not gz.is_empty():
@@ -4303,13 +4304,13 @@ func bina_bilgi(b: Dictionary):
 	if t == "otogar": yaz.call("Turistler köyde dakikada %.1f altın harcıyor. Köy mutlu oldukça artar (keyif %%%d)." % [turist_geliri(), int(memnun_puan())])
 	if t in ["okul", "lise"]:
 		var og: Array = (kayit_v.get("nufus", []) as Array).filter(func(k): return yas(k) >= (6 if t == "okul" else 14) and yas(k) < YETISKIN_YAS)
-		if t == "lise": yaz.call("Lise öğrencisi: %d · Atölyeler %%8 hızlı" % og.size())
+		if t == "lise": yaz.call("🎓 Lise öğrencisi: %d · Atölyeler %%8 hızlı" % og.size())
 		else:
 			var hs := oyun_saati()
-			yaz.call("Öğrenci: %d · %s" % [og.size(), ("Teneffüs!" if fmod(hs * 60.0, 60.0) >= 50.0 else "Derste") if hs >= 8.5 and hs < 14.0 else "Okul kapalı (ders 08:30–14:00)"])
+			yaz.call("🎒 Öğrenci: %d · %s" % [og.size(), ("🔔 Teneffüs!" if fmod(hs * 60.0, 60.0) >= 50.0 else "📖 Derste") if hs >= 8.5 and hs < 14.0 else "🏠 Okul kapalı (ders 08:30–14:00)"])
 		yaz.call(" · ".join(og.map(func(k): return "%s (%d)" % [str(k.get("ad", "")), yas(k)])) if not og.is_empty() else ("Henüz lise çağında genç yok." if t == "lise" else "Henüz okul çağında çocuk yok."))
 	if t == "cami":
-		yaz.call("İmam: Eray Hoca")
+		yaz.call("🕌 İmam: Eray Hoca")
 		var ek: Dictionary = _etk
 		if ek.get("tur", "") == "namaz": yaz.call("Şu an %s namazı kılınıyor." % str(ek.get("ad", "")))
 		else:
@@ -4323,7 +4324,7 @@ func bina_bilgi(b: Dictionary):
 	if t == "mezarlik":
 		var l: Array = kayit_v.get("mezarlar", []) if kayit_v.get("mezarlar") is Array else []
 		yaz.call(("Burada yatanlar: " + ", ".join(l.slice(-8).map(func(x): return str(x.get("ad", ""))))) if not l.is_empty() else "Henüz kimse defnedilmedi.")
-	if t == "pazar": eylem_dugme("Siparişleri aç", func(): bilgi_panel.visible = false; siparis_ac())
+	if t == "pazar": eylem_dugme("📜 Siparişleri aç", func(): bilgi_panel.visible = false; siparis_ac())
 func isci_eylem(b: Dictionary):
 	var bb: Dictionary = BINA_BILGI.get(b["tip"], {})
 	if b.get("insa") != null: return
@@ -4333,7 +4334,7 @@ func isci_eylem(b: Dictionary):
 	if not bb.get("isci", false): return
 	var ist := isci_istek(b); var c := calisan(b); var bos: int = max(0, int(sonuc["yer"]) - int(sonuc["isciKul"]))
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); eylem_kutu.add_child(h)
-	var l := etiket(h, "İşçi: %d%s" % [c, ("  (%d istendi)" % ist) if c < ist else ""], 28, Color(0.25, 0.17, 0.1)); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var l := etiket(h, "👷 İşçi: %d%s" % [c, ("  (%d istendi)" % ist) if c < ist else ""], 28, Color(0.25, 0.17, 0.1)); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bk := b
 	for d in [["−", -1], ["+", 1]]:
 		var bt := web_dugme(d[0], "#6b5a48" if d[1] < 0 else "#4fa83a", "#ffffff", Vector2(64, 64)); bt.add_theme_font_size_override("font_size", 30); var yon: int = d[1]
@@ -4582,7 +4583,7 @@ func emoji_sil(s: String) -> String:
 	var o := ""
 	for ch in s:
 		var c := ch.unicode_at(0)
-		if c >= 0x2190 or (c >= 0x2600) or c == 0xFE0F or c == 0x200D: continue
+		if c >= 0x2190 and not ThemeDB.fallback_font.has_char(c) and c != 0xFE0F and c != 0x200D: continue  # emoji yazı tipinde olmayan işaret atılır
 		o += ch
 	return o.strip_edges().replace("  ", " ")
 func gazete(m: String):
@@ -5947,17 +5948,17 @@ func ayar_ac():
 		"Hayvanlar: Ahıra/kümese dokun, besle; ürün hazır olunca tekrar dokun.",
 		"Üretim: Değirmen, fırın, mandıraya dokunup ne yapılacağını seç.",
 		"Siparişler: Siparişler düğmesinden siparişleri teslim et, altın ve tecrübe kazan."], [
-		["Ses açık" if ses_acik else "Ses kapalı", func(): kayit_v["ses"] = not ses_acik; kayit_yaz_koy(); ayar_ac(), true],
-		["Köyün adı", func(): ad_sor(), true],
-		["Hesap ve yedek", func(): modal_ac("Hesap ve yedek", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılır."], [["Tamam", func(): pass]]), true],
-		["Grafik kalitesi", func(): kalite_menu(), true],
-		["Ürünleri köylüler toplasın" if kayit_v.get("otoTopla") != false else "Ürünleri ben toplarım", func():
+		["🔊 Ses açık" if ses_acik else "🔇 Ses kapalı", func(): kayit_v["ses"] = not ses_acik; kayit_yaz_koy(); ayar_ac(), true],
+		["✏️ Köyün adı", func(): ad_sor(), true],
+		["☁️ Hesap ve yedek", func(): modal_ac("Hesap ve yedek", ["Köyünün bulut yedeği ve köy koduyla başka telefona taşıma bu sürümde henüz yok; web sürümünde Ayarlar → Hesap ve yedek bölümünden yapılır."], [["Tamam", func(): pass]]), true],
+		["🎨 Grafik kalitesi", func(): kalite_menu(), true],
+		["🧺 Ürünleri köylüler toplasın" if kayit_v.get("otoTopla") != false else "🧺 Ürünleri ben toplarım", func():
 			kayit_v["otoTopla"] = kayit_v.get("otoTopla") == false; kayit_yaz_koy()
 			bildir("Hazır ürünleri artık köylüler toplayıp ambara taşıyacak" if kayit_v["otoTopla"] else "Hazır ürünleri sen toplayacaksın"), true],
-		["Dereyi taşı", func(): dere_ciz_basla()],
-		["Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
+		["🏞️ Dereyi taşı", func(): dere_ciz_basla()],
+		["💡 Yol gösteren baloncuk: " + ("kapalı" if kayit_v.get("rehberKapali", false) == true else "açık"), func():
 			kayit_v["rehberKapali"] = not (kayit_v.get("rehberKapali", false) == true); kayit_yaz_koy(); rehber_guncelle(), true],
-		["Kamerayı ortala", func(): ortala(), true],
+		["🎥 Kamerayı ortala", func(): ortala(), true],
 		["Kapat", func(): pass]])
 func ad_sor():
 	var p := PanelContainer.new(); p.set_anchors_preset(Control.PRESET_CENTER); p.custom_minimum_size = Vector2(600, 0); p.grow_horizontal = Control.GROW_DIRECTION_BOTH; p.grow_vertical = Control.GROW_DIRECTION_BOTH; p.z_index = 50
@@ -7454,7 +7455,7 @@ func ekim_ac(b: Dictionary):
 			if insa_panel: insa_panel.queue_free(); insa_panel = null)
 		g.add_child(kart)
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 12); liste.add_child(hb)
-	var secenek := [["Sadece bu tarla", false]]
+	var secenek := [["🌱 Sadece bu tarla", false]]
 	if bos > 1: secenek.append(["Boş tarlaların hepsi (%d)" % bos, true])
 	for d in secenek:
 		var on: bool = d[1] == hepsi
@@ -7875,7 +7876,7 @@ func eksik_goster(c: Dictionary, baslik := ""):
 # --- uçtan uca test (yalnız --uctest): düğmeleri metinle bulup basar, sonucu yazar
 func _dugme_bul(kok: Node, bas: String) -> Button:
 	for c in kok.find_children("*", "Button", true, false):
-		if (c as Button).is_visible_in_tree() and ((c as Button).text.strip_edges().begins_with(bas) or str((c as Button).get_meta("yazi", "")).begins_with(bas)): return c
+		if (c as Button).is_visible_in_tree() and (_yalin((c as Button).text).begins_with(bas) or (c as Button).text.strip_edges().begins_with(bas) or str((c as Button).get_meta("yazi", "")).begins_with(bas)): return c
 	return null
 func _bas(bas: String) -> bool:
 	var b := _dugme_bul(_kok_cl, bas)
@@ -8003,7 +8004,7 @@ func _topla_liste(l: Array) -> int:
 func hepsini_topla() -> int:
 	var l := hazir_binalar(); if l.is_empty(): return 0
 	var n := _topla_liste(l)
-	if n > 0: bildir("%d yerden toplandı" % n)
+	if n > 0: bildir("🧺 %d yerden toplandı" % n)
 	topla_guncelle(); balon_hesapla(); return n
 
 # --- web balonBilgi/etiketGuncelle: binaların üstünde ilerleme çubuğu ya da hazır ürün baloncuğu; kamera uzaktayken bölge bölge tek baloncuk
@@ -8184,6 +8185,7 @@ func balon_konum():
 
 # --- web binaDokun: dokununca önce hazırı toplar ya da aç hayvanı besler; büyüyen tarlada kalan süre; pazar/hal siparişleri açar; yoksa panel
 const TARIM_METIN := ["elle, çapayla", "karasabanla", "demir pullukla", "traktörle"]
+const TARIM_IK := ["🧑‍🌾", "🪵", "⚙️", "🚜"]
 func bina_dokun(b: Dictionary):
 	if b.get("insa") != null: bina_goster(b); return
 	var t: String = b["tip"]
@@ -8194,7 +8196,7 @@ func bina_dokun(b: Dictionary):
 		if a < 0: ekim_ac(b); return
 		var td := tarim_durum(); var L := int(td.get("kademe", {}).get(int(b["id"]), 0)); var n: int = min(3, TARIM_KISI[L] + (1 if td.get("koop", false) and L > 0 else 0))
 		var e: Dictionary = b["ekin"]
-		bildir("%s: %s kaldı · %d kişi %s çalışıyor" % [urun_ad(str(e["tip"])), sure_kisa(int(ceil((float(e["bit"]) - simdi_ms()) / 1000.0))), n, TARIM_METIN[L]]); return
+		bildir("%s %s: %s kaldı · %s %d kişi %s çalışıyor" % [VERI["urun"].get(str(e["tip"]), {}).get("ik", ""), urun_ad(str(e["tip"])), sure_kisa(int(ceil((float(e["bit"]) - simdi_ms()) / 1000.0))), TARIM_IK[L], n, TARIM_METIN[L]]); return
 	var oldu := false
 	if VERI["hayvan"].has(t):
 		if hayvan_topla_s(b) > 0: oldu = true
@@ -8347,3 +8349,16 @@ func _dunya_yukselt(v: Dictionary):
 	var cl := bl.filter(func(c): return c["tip"] == "cit" and not alt.call(c))
 	for c in cl: bl.erase(c)
 	if not cl.is_empty(): v["res"]["odun"] = float(v["res"]["odun"]) + cl.size(); print("YUKSELT cit ", cl.size())
+
+# --- emoji: varsayılan yazı tipinde emoji yok; yalnız oyunda geçen emojilerle küçültülmüş Noto Color Emoji (OFL, yazi/OFL-emoji.txt) yedek yazı tipi olarak eklenir
+func emoji_yazi_kur():
+	var e = load("res://yazi/emoji.ttf")
+	if e == null: return
+	var fb: Font = ThemeDB.fallback_font
+	var l: Array[Font] = fb.fallbacks.duplicate(); l.append(e); fb.fallbacks = l
+
+func _yalin(t: String) -> String:
+	# baştaki emoji/işaret ve boşlukları atar (düğme rengi ve testler metnin kendisine bakar)
+	var i := 0
+	while i < t.length() and (t.unicode_at(i) >= 0x2190 or t[i] == " ") and not t[i] in ["⬆", "↔", "↻"]: i += 1
+	return t.substr(i)
