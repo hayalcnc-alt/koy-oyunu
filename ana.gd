@@ -2751,6 +2751,11 @@ func noktali(n: int) -> String:
 	while s.length() > 3: o = "." + s.substr(s.length() - 3) + o; s = s.substr(0, s.length() - 3)
 	return s + o
 
+func bicim(v: float) -> String:
+	# web bicim (üst çubuk kaynakları): 10.000 ve üstü "2754b", 1.000–9.999 "5.4b", altı düz
+	if v >= 10000: return "%db" % int(round(v / 1000.0))
+	if v >= 1000: return "%.1fb" % (v / 1000.0)
+	return str(int(floor(v)))
 func kisalt(n: float) -> String:
 	if n >= 1e6: return "%.1fm" % (n / 1e6)
 	if n >= 1e4: return str(int(n / 1000)) + "b"
@@ -6168,17 +6173,17 @@ func ust_guncelle():
 	ust_etiket.text = "%s%s · %s kişi" % [(ad + " " if ad != "" else ""), asama, noktali(nf)]
 	ust_etiket.add_theme_font_size_override("font_size", 27 if ust_etiket.text.length() <= 22 else (24 if ust_etiket.text.length() <= 25 else 21))
 	ust_lv.text = str(int(kayit_v.get("lv", 1) if kayit_v.get("lv") != null else 1))
-	ust_cip["altin"].text = kisalt(float(res.get("altin", 0))); ust_cip["odun"].text = kisalt(float(res.get("odun", 0))); ust_cip["tas"].text = kisalt(float(res.get("tas", 0)))
+	ust_cip["altin"].text = bicim(float(res.get("altin", 0))); ust_cip["odun"].text = bicim(float(res.get("odun", 0))); ust_cip["tas"].text = bicim(float(res.get("tas", 0)))
 	# web k_nufus: çalışan köylü / iş gücü (fazlaysa kırmızı); k_ambar: ambardaki ürünlerin toplamı
 	ust_cip["nufus"].text = "%d/%d" % [int(sonuc.get("isciKul", 0)), int(sonuc.get("yer", 0))]
 	ust_cip["nufus"].add_theme_color_override("font_color", Color(1, 0.55, 0.45) if int(sonuc.get("isciKul", 0)) > int(sonuc.get("yer", 0)) else Color(1, 0.96, 0.88))
 	var et := 0
 	for k in (kayit_v.get("env", {}) as Dictionary): et += int(kayit_v["env"][k])
-	ust_cip["ambar"].text = noktali(et)
+	ust_cip["ambar"].text = str(et)  # web envToplam: düz sayı
 	var hz: Dictionary = sonuc.get("hiz", {})
 	for r in ["odun", "tas"]:
 		var v: float = float(hz.get(r, 0)); ust_alt[r].text = ("+%d/dk" % int(round(v * 60))) if v > 0.005 else ""; ust_alt[r].visible = v > 0.005
-	ust_alt["nufus"].text = "köylü"; ust_alt["nufus"].visible = true; ust_alt["ambar"].text = "ambar"; ust_alt["ambar"].visible = true
+	ust_alt["nufus"].text = "çalışan" if kasaba_mi() else "köylü"; ust_alt["nufus"].visible = true; ust_alt["ambar"].text = "ambar"; ust_alt["ambar"].visible = true
 	if ust_xp: ust_xp.value = clamp(float(kayit_v.get("xp", 0) if kayit_v.get("xp") != null else 0) / max(1.0, xp_gerek(klv())), 0.0, 1.0)
 	saat_guncelle()
 func saat_guncelle():
@@ -6637,7 +6642,10 @@ func _process_ic(dt):
 		if is_instance_valid(takip_k.get("gr")) and takip_k.gr.visible: hedef = hedef.lerp(Vector3(takip_k.gr.position.x, 0, takip_k.gr.position.z), min(1.0, dt * 4)); kamera_guncelle()
 		elif not is_instance_valid(takip_k.get("gr")): takip_k = null
 	_isik_say -= dt
-	if _tik_asama > 0 and not kayit_v.is_empty(): _tik_devam()
+	if _tik_asama > 0 and not kayit_v.is_empty():
+		_tik_devam()
+		# kare hızı düşükse (dt ≥ 0,2 sn) saniyelik işlerin kalanı aynı karede biter: web setInterval gibi saniyede bir iş kaçmaz (otomatik toplama vb.)
+		while dt >= 0.2 and _tik_asama > 0: _tik_devam()
 	elif _isik_say <= 0:
 		var tk0 := Time.get_ticks_usec()
 		_tik_ic()
@@ -6911,8 +6919,14 @@ func _process_devam2(dt: float):
 				b["hayvan"][0]["bit"] = simdi_ms() - 1000; var x0 := float(kayit_v.get("xp", 0)); bina_dokun(b); print("DOKUN topla xp+", float(kayit_v.get("xp", 0)) - x0, " panel ", bilgi_panel.visible); print("UCAN ", _ucanlar.size()); hedef = bina_merkez(b); mesafe = 9.0; kamera_guncelle(); break
 		for b in kayit_v["b"]:
 			if b["tip"] == "tarla" and b.get("ekin") is Dictionary and ekin_asama(b) < 2: bina_dokun(b); print("DOKUN tarla bildirim ", _bildirim.text if _bildirim else "", " panel ", bilgi_panel.visible); break
-	if kare == 12 and OS.get_cmdline_user_args().has("--hazirgit"):
-		var hl := hazir_binalar(); print("HAZIR ", hl.size(), " ", hl.map(func(q): return q["tip"]).slice(0, 8))
+	if (kare % 60 == 12) and OS.get_cmdline_user_args().has("--hazirgit"):
+		var hl := hazir_binalar(); var hs := {}
+		for q in hl: hs[q["tip"]] = int(hs.get(q["tip"], 0)) + 1
+		print("HAZIR kare ", kare, " t ", Time.get_ticks_msec() / 1000, " ", hl.size(), " ", hs, " asama ", _tik_asama, " oto ", _oto_say)
+		if "--otodene" in OS.get_cmdline_user_args() and hl.size() > 0:
+			oto_topla(); var h2 := {}
+			for q in hazir_binalar(): h2[q["tip"]] = int(h2.get(q["tip"], 0)) + 1
+			print("OTO SONRA ", h2)
 		if not hl.is_empty(): hedef = bina_merkez(hl[0]); mesafe = mesafe_arg if mesafe_arg > 0 else 16.0; kamera_guncelle(); balon_hesapla(); print("KUME ", _kumeler.size(), " BALON ", _balonlar.size())
 	if kare == 12 and OS.get_cmdline_user_args().has("--hesap"):
 		var r := hesapla(); print("HESAP yer ", r["yer"], " evYer ", r["evYer"], " isciKul ", r["isciKul"], " hiz ", r["hiz"])
