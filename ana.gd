@@ -138,27 +138,31 @@ func web_kaydi_ciz(ad: String):
 	cim_mt = mt; cim_renk = mt.albedo_color
 	mt.vertex_color_use_as_albedo = true  # yatak ağı kenardan dibe toprak rengine döner (düz zeminde renk beyaz = değişmez)
 	if not bant.is_empty():
-		var _ty := Time.get_ticks_msec(); var _ymm := irmak_yatak(t, bant); if _perf_yuk: _yo += "yatak %d  " % (Time.get_ticks_msec() - _ty)
+		var _ty := Time.get_ticks_msec(); var _ymm := irmak_yatak(t, bant); if _perf_yuk: _yo += "yatak %d (bant %d)  " % [Time.get_ticks_msec() - _ty, bant.size()]
 		var ym := MeshInstance3D.new(); ym.mesh = _ymm; ym.set_surface_override_material(0, mt); add_child(ym)
 	# deniz: kara maskesini bulanıklaştır (kıyıya uzaklık), web'deki su shader'ı
 	if _perf_yuk: _yo += "%s %d  " % ["kara", Time.get_ticks_msec() - _yt]; _yt = Time.get_ticks_msec()
 	var img := Image.create(WN, WN, false, Image.FORMAT_RF)
 	var km := PackedFloat32Array(); km.resize(WN * WN)
 	for i in WN * WN: km[i] = 1.0 if int(t[i]) > 0 else 0.0  # dere kara sayılır: köpük çıkmasın
+	# 3 geçiş 3x3 ortalama (dışarısı 0 sayılır, hep 9'a bölünür) — ayrılabilir: önce yatay, sonra dikey üçlü toplam; aynı sonuç, dizi ayırmadan
+	var yt2 := PackedFloat32Array(); yt2.resize(WN * WN)
 	for gec in 3:
-		var y2 := PackedFloat32Array(); y2.resize(WN * WN)
 		for z in WN:
+			var o := z * WN
 			for x in WN:
-				var top := 0.0; var say := 0
-				for dz in [-1, 0, 1]:
-					for dx in [-1, 0, 1]:
-						var xx: int = x + dx; var zz: int = z + dz
-						if xx < 0 or zz < 0 or xx >= WN or zz >= WN: say += 1; continue
-						top += km[zz * WN + xx]; say += 1
-				y2[z * WN + x] = top / say
-		km = y2
-	for z in WN:
-		for x in WN: img.set_pixel(x, z, Color(km[z * WN + x], 0, 0))
+				var tp: float = km[o + x]
+				if x > 0: tp += km[o + x - 1]
+				if x < WN - 1: tp += km[o + x + 1]
+				yt2[o + x] = tp
+		for z in WN:
+			var o := z * WN
+			for x in WN:
+				var tp: float = yt2[o + x]
+				if z > 0: tp += yt2[o - WN + x]
+				if z < WN - 1: tp += yt2[o + WN + x]
+				km[o + x] = tp / 9.0
+	img = Image.create_from_data(WN, WN, false, Image.FORMAT_RF, km.to_byte_array())
 	var su := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(420, 420); pm.subdivide_width = 170; pm.subdivide_depth = 170; su.mesh = pm; su.position.y = -0.24
 	var sm := ShaderMaterial.new(); sm.shader = load("res://su.gdshader"); sm.set_shader_parameter("kara", ImageTexture.create_from_image(img)); su.material_override = sm; add_child(su)
 	# kıyı: denize bakan karolar kum, kara kenarlarında toprak yan duvar
@@ -409,7 +413,7 @@ var irmak_golet = null
 const IRMAK_IC := 0.46
 const IRMAK_DIS := 0.84
 func irmak_egri_kur(v: Dictionary):
-	irmak_seg = []; irmak_kova = {}; irmak_golet = null
+	irmak_seg = []; irmak_kova = {}; irmak_golet = null; _ir_a.resize(0)
 	var ir = v.get("irmak")
 	if not ir is Dictionary or not ir.get("yol") is Array or ir["yol"].size() < 2: return
 	var l: Array = ir["yol"]
@@ -488,12 +492,23 @@ func irmak_mesafe(wx: float, wz: float) -> float:
 	var k = irmak_kova.get(int(floor(wz + YARI)) * WN + int(floor(wx + YARI)))
 	if k != null:
 		var P := Vector2(wx, wz)
+		if _ir_a.size() != irmak_seg.size(): _ir_hazirla()
+		var en2 := en * en
 		for j in k:
-			var A: Vector2 = irmak_seg[j][0]; var B: Vector2 = irmak_seg[j][1]; var D := B - A
-			var tt: float = clamp((P - A).dot(D) / max(1e-6, D.length_squared()), 0.0, 1.0)
-			en = min(en, (A + D * tt - P).length())
+			var A: Vector2 = _ir_a[j]; var D: Vector2 = _ir_d[j]; var AP := P - A
+			var tt: float = clamp(AP.dot(D) * _ir_il[j], 0.0, 1.0)
+			var q := AP - D * tt; var d2 := q.length_squared()
+			if d2 < en2: en2 = d2
+		en = sqrt(en2)
 	if irmak_golet != null: en = min(en, max(0.0, (Vector2(wx, wz) - irmak_golet["c"]).length() - irmak_golet["r"] + 0.45))
 	return en
+# dere parçaları düz dizilerde (iç içe dizi okumadan; aynı hesap, daha hızlı)
+var _ir_a := PackedVector2Array(); var _ir_d := PackedVector2Array(); var _ir_il := PackedFloat32Array()
+func _ir_hazirla():
+	_ir_a.resize(irmak_seg.size()); _ir_d.resize(irmak_seg.size()); _ir_il.resize(irmak_seg.size())
+	for j in irmak_seg.size():
+		var A: Vector2 = irmak_seg[j][0]; var D: Vector2 = irmak_seg[j][1] - A
+		_ir_a[j] = A; _ir_d[j] = D; _ir_il[j] = 1.0 / max(1e-6, D.length_squared())
 func irmak_profil(d: float) -> float:
 	if d >= IRMAK_DIS: return 0.0
 	if d <= IRMAK_IC: return -0.22
