@@ -825,7 +825,9 @@ func koylu_ayarla():
 		for nn in [k.get("binekN"), k.get("arabaN"), k.get("direk"), (k["at"].gr if k.has("at") else null)]:
 			if is_instance_valid(nn): nn.queue_free()
 	var slotlar := []; var mesai := mesaide()
+	var gerek := koyluler.size()  # en çok köylü sayısı kadar yer kullanılır; fazlasını toplamaya gerek yok (sıra aynı)
 	for b in kayit_v.get("b", []):
+		if slotlar.size() >= gerek: break
 		var c := calisan(b)
 		if c > 0 and (mesai or not b["tip"] in DUKKAN):
 			for q in c: slotlar.append(b)
@@ -1185,7 +1187,8 @@ var park_tr := {}
 func traktor_park_adim():
 	var kp_ = kayit_v.get("kp"); var kul := {}
 	if kp_ is Array and _benzinlik_var:
-		var evler: Array = kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
+		# aynı saniyede çocuk ayarlamanın topladığı ev listesi (aynı süzgeç ve sıra); yoksa yeniden süz
+		var evler: Array = _cocuk_b["evler"] if _cocuk_b.get("evler") is Array and _cocuk_evler_k == _halk_k() else kayit_v["b"].filter(func(q): return ev_mi(q["tip"]) and q.get("insa") == null)
 		var ev_say := {}
 		for i in min(kp_.size(), koyluler.size()):
 			if not kp_[i] is Dictionary or not kp_[i].get("traktor") or evler.is_empty(): continue
@@ -1333,7 +1336,7 @@ func cocuk_kisiler() -> Array:
 func cocuk_ayarla():
 	# 1 sn'de bir: çocuk listesi ve binalar
 	var gece: bool = _etk.get("tur", "") in ["uyku", "ates"]
-	var ck := cocuk_kisiler()
+	_say_tazele(); var ck := cocuk_kisiler()
 	# evler, parklar ve okul/lise/meydan tek geçişte (büyük köyde üç ayrı tarama ~5 ms tutuyordu); sıra aynı
 	var evler := []; var parklar := []; var bul := {"okul": null, "lise": null, "meydan": null}
 	for q in kayit_v["b"]:
@@ -1360,6 +1363,7 @@ func cocuk_ayarla():
 			else: cocuklar.append(c)
 		cocuklar[i].gr.scale = Vector3.ONE * olcek
 	_cocuk_b = {"evler": evler, "park": parklar, "okul": bul["okul"], "lise": bul["lise"], "meydan": bul["meydan"]}
+	_cocuk_evler_k = _halk_k()
 func cocuk_adim(dt: float):
 	if cocuklar.is_empty() or _cocuk_b.is_empty(): return
 	var h := oyun_saati(); var tt := simdi_ms() / 1000.0
@@ -3362,7 +3366,7 @@ func yukselt(b: Dictionary):
 	var lv := int(b.get("lv", 1)); var c := yuk_maliyet(b["tip"], lv + 1)
 	for k in c: if sahip(k) < float(c[k]): eksik_goster(c, "Seviye %d için" % (lv + 1)); return
 	for k in c: harca(k, float(c[k]))
-	b["insa"] = {"t": 0.0, "top": round(float(BINA_BILGI[b["tip"]].get("sure", 5)) * (1.5 if lv == 1 else 2.2)), "hedef": lv + 1}
+	b["insa"] = {"t": 0.0, "top": round(float(BINA_BILGI[b["tip"]].get("sure", 5)) * (1.5 if lv == 1 else 2.2)), "hedef": lv + 1}; _say_k = []
 	bina_gorunum(b); ust_guncelle(); kayit_yaz_koy(); bina_goster(b)
 var secili_b = null
 func insa_adim(dt: float):
@@ -4250,11 +4254,22 @@ var sip_rozet: Label
 var _say_k := []
 var _say_tam := {}
 var _say_hep := {}
+var _say_bl = null
+var _say_gen := 0
+var _cocuk_evler_k := []
+func _halk_k() -> Array: return [kayit_v.get("b", []).size(), _say_gen, _say_k.is_empty()]
+var _say_kontrol := "--saykontrol" in OS.get_cmdline_user_args()
 func _say_tazele():
+	# bina sayımı her karede değil, bina listesi değişince (boyut/dizi) ya da tür/yapım durumu değiştiren yerlerde (_say_k = []) yenilenir; ayrıca saniyede bir güvenlik için
 	var bl: Array = kayit_v.get("b", [])
-	var key := [Engine.get_process_frames(), bl.size()]
-	if key == _say_k: return
-	_say_k = key; _say_tam = {}; _say_hep = {}
+	if _say_kontrol and not _say_k.is_empty() and is_same(bl, _say_bl) and bl.size() == int(_say_k[0]):
+		var hep := {}; var tam := {}
+		for b in bl:
+			var t: String = b["tip"]; hep[t] = int(hep.get(t, 0)) + 1
+			if b.get("insa") == null: tam[t] = int(tam.get(t, 0)) + 1
+		if hep != _say_hep or tam != _say_tam: print("SAYKONTROL FARK kare ", Engine.get_process_frames())
+	if not _say_k.is_empty() and is_same(bl, _say_bl) and bl.size() == int(_say_k[0]): return
+	_say_k = [bl.size()]; _say_bl = bl; _say_tam = {}; _say_hep = {}; _say_gen += 1
 	for b in bl:
 		var t: String = b["tip"]; _say_hep[t] = int(_say_hep.get(t, 0)) + 1
 		if b.get("insa") == null: _say_tam[t] = int(_say_tam.get(t, 0)) + 1
@@ -6558,7 +6573,7 @@ func _tik_ic():
 				for k in tarlacilar: k.gr.visible = false
 	if "--perftik" in OS.get_cmdline_user_args(): _tik_olc(); return
 	if true:
-		gun_isigi(); _isik_say = 1.0; saat_guncelle()
+		gun_isigi(); _isik_say = 1.0; saat_guncelle(); _say_k = []  # bina sayımı saniyede bir yeniden (güvenlik)
 		if not kayit_v.is_empty():
 			koylu_ayarla(); yokken_gecen(); isci_rapor(); dayi_adim(); koylu_kazanc(1.0); _atcilik_var = bina_var("atcilik"); _atcilik_b = null
 			for b_ in kayit_v["b"]:
