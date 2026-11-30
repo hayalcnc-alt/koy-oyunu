@@ -3080,7 +3080,7 @@ func tarh_topla(ev: Dictionary) -> int:
 	var n := tarh_say(ev)
 	if n <= 0: return 0
 	var u: String = TARH_URUN[int(ev["id"]) % TARH_URUN.size()]; env_ekle(u, n)
-	ev["tarh"]["son"] = simdi_ms(); xp_ekle(float(VERI["urun"].get(u, {}).get("xp", 0)) * n); return n
+	ev["tarh"]["son"] = simdi_ms(); xp_ekle(float(VERI["urun"].get(u, {}).get("xp", 0)) * n); etiket_uc(kapi_poz(ev) + Vector3(0, 0.5, 0), "+%d" % n, u, true); return n
 const YON4 := [[0, 1], [1, 0], [0, -1], [-1, 0]]
 func dag_yonu(x: int, z: int) -> int:
 	for r in 4:
@@ -3435,6 +3435,7 @@ func insa_adim(dt: float):
 		if float(ins["t"]) >= float(ins["top"]):
 			var yeni: bool = int(ins["hedef"]) == 1
 			b["lv"] = int(ins["hedef"]); b["insa"] = null; _say_k = []; _hesap_k = []; bina_hazirla(b); ses("tamam")
+			etiket_uc(bina_merkez(b) + Vector3(0, 0.9, 0), ("⬆ " if int(b["lv"]) > 1 else "✔ ") + str(BINA_BILGI.get(b["tip"], {}).get("ad", b["tip"])), "", true)
 			if b["tip"] == "teras": yol_yenile()  # teraslı ev prosedürel çizilir
 			if b["tip"] == "bahce" and int(b["lv"]) == 3: bina_kaldir_dunya(b); bina_ciz_tek(b)  # web: seviye 3 bahçe modeli
 			bina_gorunum(b)
@@ -3543,6 +3544,7 @@ func uretim_topla_s(b: Dictionary) -> int:
 	var t := simdi_ms(); var n := 0; var xp := 0.0
 	while b.get("kuyruk", []).size() > 0 and float(b["kuyruk"][0]["bit"]) <= t:
 		var q = b["kuyruk"].pop_front(); env_ekle(q["u"], 1); n += 1; xp += float(VERI["urun"].get(q["u"], {}).get("xp", 0))
+		etiket_uc(bina_merkez(b) + Vector3(0, 0.7 + n * 0.15, 0), "+1", str(q["u"]), true)
 	if n > 0:
 		xp_ekle(xp)
 		if b["tip"] in ["fabrika", "mandira", "keresteci"] and nakliye_is.size() < 6 and kasaba_mi():
@@ -3587,7 +3589,7 @@ func _ot_tur_kur():
 	for t in BINA_BILGI.keys() + VERI["hayvan"].keys() + VERI["tarif"].keys() + VERI.get("agac", {}).keys() + VERI.get("topla", {}).keys() + ["ev"]:
 		_ot_tur[t] = 1 if VERI["hayvan"].has(t) else (2 if VERI["tarif"].has(t) else (3 if VERI.get("agac", {}).has(t) else (4 if VERI.get("topla", {}).has(t) else (5 if t == "ev" else 0))))
 func oto_topla():
-	var n_top := 0
+	var n_top := 0; _sessiz_topla = true  # web sessizTopla: otomatik toplamada uçan yazı yok
 	for b in (kayit_v.get("b", []) if kayit_v.get("otoTopla") != false else []):
 		if b["tip"] != "tarla" or b.get("insa") != null or b.get("otoKapali", false) == true: continue
 		if not b.get("ekin") is Dictionary or ekin_asama(b) != 2: continue
@@ -3612,6 +3614,7 @@ func oto_topla():
 			else:
 				var th = b.get("tarh")
 				if not th is Dictionary or ts - float(th["son"]) >= TARH_SURE * 1000.0: n_top += tarh_topla(b)
+	_sessiz_topla = false
 	if n_top > 0: ust_guncelle(); kayit_yaz_koy()
 	if _oto_uretim_sonra: return  # üretim ve dükkân saati bir sonraki karede (_tik_asama 4)
 	hesapla(); oto_uretim(); _oto_dukkan()
@@ -3651,18 +3654,19 @@ func kayip_hayvan_adim():
 			gazete("Kaçan inek kendi kendine ahıra döndü, köylüler sevindi."); kayit_yaz_koy()
 func kayip_mi(h: Dictionary) -> bool: return float(h.get("kayip", 0) if h.get("kayip") != null else 0) > simdi_ms()
 func besle(b: Dictionary):
-	var H: Dictionary = VERI["hayvan"][b["tip"]]; var env: Dictionary = kayit_v.get("env", {})
+	var H: Dictionary = VERI["hayvan"][b["tip"]]; var env: Dictionary = kayit_v.get("env", {}); var nb := 0
 	for h in b["hayvan"]:
 		if h.get("bit") != null or kayip_mi(h): continue
 		if int(env.get(H["yem"], 0)) < 1: break
-		env_ekle(H["yem"], -1); h["bit"] = simdi_ms() + float(H["sure"]) * 1000.0
+		env_ekle(H["yem"], -1); h["bit"] = simdi_ms() + float(H["sure"]) * 1000.0; nb += 1
+	if nb > 0: etiket_uc(bina_merkez(b) + Vector3(0, 0.6, 0), "−%d" % nb, str(H["yem"]))
 	kayit_yaz_koy(); bina_goster(b)
 func hayvan_topla(b: Dictionary): hayvan_topla_s(b); ust_guncelle(); kayit_yaz_koy(); bina_goster(b)
 func hayvan_topla_s(b: Dictionary) -> int:
 	var H: Dictionary = VERI["hayvan"][b["tip"]]; var t := simdi_ms(); var n := 0
 	for h in b.get("hayvan", []):
 		if h.get("bit") != null and float(h["bit"]) <= t: h["bit"] = null; n += 1
-	if n > 0: env_ekle(H["urun"], n); xp_ekle(float(VERI["urun"].get(H["urun"], {}).get("xp", 0)) * n)
+	if n > 0: env_ekle(H["urun"], n); xp_ekle(float(VERI["urun"].get(H["urun"], {}).get("xp", 0)) * n); etiket_uc(bina_merkez(b) + Vector3(0, 0.6, 0), "+%d" % n, str(H["urun"]), true)
 	return n
 # --- ağaç ve kovan (web agacTopla/kovanSay/kovanTopla), DUKKAN mesai dışı bekler
 const DUKKAN := ["kuyumcu", "bakkal", "berber", "elektrikci", "bobinaj", "torna", "cnc", "keresteci", "demirci"]
@@ -3684,12 +3688,12 @@ func kovan_topla_s(b: Dictionary) -> int:
 	var n := kovan_say(b); if n <= 0: return 0
 	var K: Dictionary = VERI["topla"][b["tip"]]; env_ekle(K["urun"], n)
 	b["kovan"]["son"] = simdi_ms() if n >= int(K["max"]) + int(b.get("lv", 1)) - 1 else float(b["kovan"]["son"]) + n * topla_sure(b) * 1000.0
-	xp_ekle(float(VERI["urun"].get(K["urun"], {}).get("xp", 0)) * n); return n
+	xp_ekle(float(VERI["urun"].get(K["urun"], {}).get("xp", 0)) * n); etiket_uc(bina_merkez(b) + Vector3(0, 0.6, 0), "+%d" % n, str(K["urun"]), true); return n
 func agac_topla_s(b: Dictionary) -> int:
 	var A: Dictionary = VERI["agac"][b["tip"]]
 	if b.get("meyve") == null or simdi_ms() < float(b["meyve"]): return 0
 	var g := int(A["adet"]); env_ekle(A["urun"], g)
-	b["meyve"] = simdi_ms() + float(A["sure"]) * 1000.0; xp_ekle(float(VERI["urun"].get(A["urun"], {}).get("xp", 0)) * g); return g
+	b["meyve"] = simdi_ms() + float(A["sure"]) * 1000.0; xp_ekle(float(VERI["urun"].get(A["urun"], {}).get("xp", 0)) * g); etiket_uc(bina_merkez(b) + Vector3(0, 0.9, 0), "+%d" % g, str(A["urun"]), true); return g
 func topla_eylem(b: Dictionary):
 	var t: String = b["tip"]; var bk := b
 	if VERI.get("topla", {}).has(t):
@@ -6089,7 +6093,7 @@ func hasat_hepsi(l: Array):
 	for b in l: hasat_s(b)
 func hasat_s(b: Dictionary):
 	if ekin_asama(b) != 2: return
-	var tip: String = b["ekin"]["tip"]; env_ekle(tip, 2); b["ekin"] = null; xp_ekle(float(VERI["urun"].get(tip, {}).get("xp", 0)) * 2); ekin_yenile(b); ust_guncelle(); kayit_yaz_koy()
+	var tip: String = b["ekin"]["tip"]; env_ekle(tip, 2); b["ekin"] = null; xp_ekle(float(VERI["urun"].get(tip, {}).get("xp", 0)) * 2); etiket_uc(bina_merkez(b) + Vector3(0, 0.5, 0), "+2", tip); ekin_yenile(b); ust_guncelle(); kayit_yaz_koy()
 func rehber_dugme():
 	if rehber_son.has("f"): rehber_son["f"].call()
 	rehber_sus[rehber_son.get("k", "")] = simdi_ms() + 20000; rehber_guncelle()
@@ -6604,6 +6608,7 @@ func _process_ic(dt):
 		if _perf: _perf_t["tik1sn"] = float(_perf_t.get("tik1sn", 0)) + (Time.get_ticks_usec() - tk0) * 1.0
 	_process_devam(dt)
 	balon_konum()
+	_ucan_adim(dt)
 func _tik_olc():
 	var l := [["isik", gun_isigi], ["saat", saat_guncelle], ["koylu_ayarla", koylu_ayarla], ["yokken", yokken_gecen], ["isci_rapor", isci_rapor], ["dayi", dayi_adim], ["kazanc", koylu_kazanc.bind(1.0)],
 		["cocuk_ayarla", cocuk_ayarla], ["kahve", kahve_hamam_sirasi], ["meydan", meydan_sirasi], ["traktor_park", traktor_park_adim], ["olay", olay_adim], ["gazete", gazete_adim], ["kayip", kayip_hayvan_adim],
@@ -6860,7 +6865,7 @@ func _process_devam2(dt: float):
 		ortala(); print("ORTALA ", hedef, " ", mesafe, " ", snapped(rad_to_deg(aci_y), 1))
 		for b in kayit_v["b"]:
 			if VERI["hayvan"].has(b["tip"]) and b.get("hayvan") is Array and b["hayvan"].size() > 0 and b.get("insa") == null:
-				b["hayvan"][0]["bit"] = simdi_ms() - 1000; var x0 := float(kayit_v.get("xp", 0)); bina_dokun(b); print("DOKUN topla xp+", float(kayit_v.get("xp", 0)) - x0, " panel ", bilgi_panel.visible); break
+				b["hayvan"][0]["bit"] = simdi_ms() - 1000; var x0 := float(kayit_v.get("xp", 0)); bina_dokun(b); print("DOKUN topla xp+", float(kayit_v.get("xp", 0)) - x0, " panel ", bilgi_panel.visible); print("UCAN ", _ucanlar.size()); hedef = bina_merkez(b); mesafe = 9.0; kamera_guncelle(); break
 		for b in kayit_v["b"]:
 			if b["tip"] == "tarla" and b.get("ekin") is Dictionary and ekin_asama(b) < 2: bina_dokun(b); print("DOKUN tarla bildirim ", _bildirim.text if _bildirim else "", " panel ", bilgi_panel.visible); break
 	if kare == 12 and OS.get_cmdline_user_args().has("--hazirgit"):
@@ -8270,3 +8275,22 @@ func cadir_kontrol():
 	karo_isle(c, false); bina_kaldir_dunya(c); kayit_v["b"].erase(c); _say_k = []; hesapla(); kayit_v["gocebe"] = false; kayit_yaz_koy(); ses("gorev")
 	gazete("🏠 Göçebe aile çadırını topladı, ilk evine taşındı. Artık burası onların yurdu.")
 	get_tree().create_timer(0.5).timeout.connect(func(): modal_ac("İlk ev!", ["Aile çadırını topladı, yeni evine taşındı. Artık burası yurdumuz.", "Yükler de çadır altından çıkıp yeni ambara kondu. Ev büyüdükçe ve yeni evler kurdukça akrabalar gelip yerleşecek, nüfus artacak."], [["Hayırlı olsun!", func(): pass]], "ilk_ev"))
+
+# --- web etiketUc: toplayınca/besleyince/inşaat bitince binanın üstünde yükselip sönen yazı (+2 ve ürün ikonu); otomatik toplamada yok (sessizTopla)
+var _sessiz_topla := false
+var _ucanlar := []
+func etiket_uc(p: Vector3, metin: String, ik := "", iyi := false):
+	if _sessiz_topla or _balon_kat == null or kayit_v.is_empty(): return
+	var h := HBoxContainer.new(); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_theme_constant_override("separation", 4)
+	var l := Label.new(); l.text = metin; l.add_theme_font_size_override("font_size", 30 if iyi else 32); l.add_theme_color_override("font_color", Color.html("#ffe082") if iyi else Color.WHITE)
+	l.add_theme_color_override("font_outline_color", Color.html("#3b2414")); l.add_theme_constant_override("outline_size", 9); h.add_child(l)
+	if ik != "": h.add_child(urun_ikon(ik, 34))
+	_balon_kat.add_child(h); h.size = h.get_combined_minimum_size(); h.visible = false
+	_ucanlar.append({"d": h, "p": p, "yas": 0.0})
+func _ucan_adim(dt: float):
+	for i in range(_ucanlar.size() - 1, -1, -1):
+		var e: Dictionary = _ucanlar[i]; e.yas += dt; var d: Control = e.d
+		if e.yas > 1.3: d.queue_free(); _ucanlar.remove_at(i); continue
+		var q: Vector3 = e.p + Vector3(0, e.yas * 0.6, 0)
+		if kamera.is_position_behind(q): d.visible = false; continue
+		d.visible = true; d.size = d.get_combined_minimum_size(); d.position = kamera.unproject_position(q) - d.size / 2; d.modulate.a = min(1.0, (1.3 - e.yas) * 3.0)
